@@ -254,14 +254,14 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 				postMessage,
 				onDidReceiveMessage: msgEmitter.event
 			},
-			show: vi.fn()
-		} as unknown as vscode.WebviewView;
+			reveal: vi.fn(), onDidDispose: vi.fn(), dispose: vi.fn()
+		} as unknown as vscode.WebviewPanel;
 
 		vi.spyOn(scmProvider, 'refreshRepository').mockResolvedValue(undefined);
 		vi.spyOn(gitCli, 'getLastCommitMessage').mockResolvedValue('feat: last msg');
 		vi.spyOn(commitWorkflow, 'executeCommit').mockResolvedValue(true);
 
-		commitToolView.resolveWebviewView(mockWebviewView);
+		vi.mocked(vscode.window.createWebviewPanel).mockReturnValueOnce(mockWebviewView);
 		commitToolView.focus();
 		msgEmitter.fire({ type: 'ready' });
 		msgEmitter.fire({ type: 'setActiveChangelist', changelistId: 'default-changes' });
@@ -281,8 +281,8 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 	});
 
 	it('preserves choices and drafts, renders literal paths and prevents duplicate submits', () => {
-		const view = { webview: { postMessage: vi.fn(), onDidReceiveMessage: vi.fn() } } as unknown as vscode.WebviewView;
-		commitToolView.resolveWebviewView(view);
+		commitToolView.focus();
+		const view = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)!.value;
 		const api = { postMessage: vi.fn(), setState: vi.fn(), getState: vi.fn() };
 		const dom = new JSDOM(view.webview.html, {
 			runScripts: 'dangerously',

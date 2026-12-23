@@ -16,9 +16,9 @@ import { InteractiveRebasePanel } from '../branches/interactiveRebasePanel';
  * - Resizable split layout with Commit Inspector card & formatted Changed Files list (filename + directory path + status badge)
  * - Rich right-click Context Menus on both Commits and Changed Files
  */
-export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
+export class GitLogViewProvider implements vscode.Disposable {
 	public static readonly viewType = 'commitPro.logView';
-	private view?: vscode.WebviewView;
+	private view?: vscode.WebviewPanel;
 	private refreshId = 0;
 	private currentFilter: GitLogFilter = {
 		branch: 'ALL',
@@ -42,12 +42,21 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		});
 	}
 
-	public resolveWebviewView(webviewView: vscode.WebviewView): void {
-		this.view = webviewView;
-		webviewView.webview.options = { enableScripts: true };
-		webviewView.webview.html = this.getHtml(webviewView.webview);
-
-		webviewView.webview.onDidReceiveMessage(async msg => {
+	private openEditor(): void {
+		if (this.view) {
+			this.view.reveal(this.view.viewColumn);
+			return;
+		}
+		const panel = vscode.window.createWebviewPanel(
+			GitLogViewProvider.viewType, 'Commits', vscode.ViewColumn.Active,
+			{ enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] }
+		);
+		this.view = panel;
+		panel.onDidDispose(() => {
+			this.view = undefined;
+			this.refreshId++;
+		});
+		panel.webview.onDidReceiveMessage(async msg => {
 			const repo = this.repoManager.getActiveRepository();
 			if (!repo) {
 				return;
@@ -61,7 +70,13 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 					break;
 
 				case 'toolbarGitAction':
-					if (msg.command === 'fetch') {
+					if (msg.command === 'commit' || msg.command === 'commands') {
+						await vscode.commands.executeCommand(msg.command === 'commit' ? 'commitPro.focusCommitWindow' : 'commitPro.gitCommands');
+						break;
+					}
+					if (msg.command === 'refresh') {
+						await vscode.commands.executeCommand('commitPro.refresh');
+					} else if (msg.command === 'fetch') {
 						await vscode.commands.executeCommand('commitPro.fetch');
 					} else if (msg.command === 'pull') {
 						await vscode.commands.executeCommand('commitPro.updateProject');
@@ -90,7 +105,8 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 						this.gitCli.getCommitChangedFiles(repo.rootPath, msg.hash as string),
 						this.gitCli.getCommitMessage(repo.rootPath, msg.hash as string)
 					]);
-					this.view?.webview.postMessage({
+					if (this.view !== panel) { return; }
+					panel.webview.postMessage({
 						type: 'commitDetails',
 						hash: msg.hash,
 						subject: msg.subject || '',
@@ -114,7 +130,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 						'vscode.diff',
 						beforeUri,
 						afterUri,
-						`${path.basename(relPath)} (${shortSha}~1 ↔ ${shortSha})`
+						`${path.basename(relPath)} (${shortSha}~1 ↔ ${shortSha})`, { preview: false }
 					);
 					break;
 				}
@@ -140,17 +156,17 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 			}
 		});
 
-		void this.refreshLogData();
+		panel.webview.html = this.getHtml(panel.webview);
 	}
 
 	public async focusWithFilter(branchFilter?: string, pathFilter?: string): Promise<void> {
-		if (branchFilter) {
+		if (typeof branchFilter === 'string' && branchFilter) {
 			this.currentFilter.branch = branchFilter;
 		}
-		if (pathFilter !== undefined) {
+		if (typeof pathFilter === 'string') {
 			this.currentFilter.pathFilter = pathFilter;
 		}
-		this.view?.show?.(true);
+		this.openEditor();
 		await this.refreshLogData();
 	}
 
@@ -217,7 +233,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 					'vscode.diff',
 					beforeUri,
 					afterUri,
-					`${path.basename(relativePath)} (${shortSha}~1 ↔ ${shortSha})`
+					`${path.basename(relativePath)} (${shortSha}~1 ↔ ${shortSha})`, { preview: false }
 				);
 				break;
 			}
@@ -229,7 +245,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 					'vscode.diff',
 					revUri,
 					localUri,
-					`${path.basename(relativePath)} (${shortSha} ↔ Working Tree)`
+					`${path.basename(relativePath)} (${shortSha} ↔ Working Tree)`, { preview: false }
 				);
 				break;
 			}
@@ -449,14 +465,14 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 			case 'showFullCommitDiff': {
 				const diffUri = this.scmProvider.createPatchUri(repoRoot, `commit-${shortSha}.diff`, commitHash, false);
 				const doc = await vscode.workspace.openTextDocument(diffUri);
-				await vscode.window.showTextDocument(doc, { preview: true });
+				await vscode.window.showTextDocument(doc, { preview: false });
 				break;
 			}
 
 			case 'createPatch': {
 				const patchUri = this.scmProvider.createPatchUri(repoRoot, `${shortSha}.patch`, commitHash, true);
 				const doc = await vscode.workspace.openTextDocument(patchUri);
-				await vscode.window.showTextDocument(doc, { preview: true });
+				await vscode.window.showTextDocument(doc, { preview: false });
 				break;
 			}
 
@@ -506,6 +522,8 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 
 	/* Unified Top Toolbar */
 	.top-toolbar {
+		max-height: 38vh;
+		overflow: auto;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -671,6 +689,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	}
 
 	.toolbar-right {
+		flex-wrap: wrap;
 		margin-left: auto;
 		display: flex;
 		align-items: center;
@@ -1124,7 +1143,6 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	}
 	@media (max-width: 580px) {
 		.top-toolbar { max-height: 34vh; overflow: auto; }
-		.toolbar-right { flex-wrap: wrap; }
 		.split-layout { flex-direction: column; }
 		.details-pane { width: 100% !important; max-width: none; height: 45%; }
 		.resizer { display: none; }
@@ -1177,6 +1195,9 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		<div class="toolbar-right">
 			<span class="meta-pill" id="commitCountBadge">0 commits</span>
 			<button class="btn-icon" data-git="branches" title="Open Branches Switcher">⎇ <span id="repoInfo">Repo</span></button>
+			<button class="btn-icon btn-primary" data-git="commit">New commit</button>
+			<button class="btn-icon" data-git="commands">Git commands</button>
+			<button class="btn-icon" data-git="refresh" title="Refresh commits and branches">↻ Refresh</button>
 			<button class="btn-icon" data-git="fetch" title="Fetch All Remotes">⟳ Fetch</button>
 			<button class="btn-icon" data-git="pull" title="Update Project (Pull)">↓ Pull</button>
 			<button class="btn-icon" data-git="push" title="Push Commits">↑ Push</button>
@@ -1253,6 +1274,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		let selectedCommit = null;
 		let contextCommit = null;
 		let contextFile = null;
+		let filtersInitialized = false;
 		let isRegexActive = false;
 
 		const tabLog = document.getElementById('tabLog');
@@ -1771,6 +1793,17 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 
 				const item = document.createElement('div');
 				item.className = 'file-row';
+				item.title = 'Open diff in a separate tab: ' + f.relativePath;
+				item.tabIndex = 0;
+				item.setAttribute('role', 'button');
+				item.setAttribute('aria-label', item.title);
+				item.addEventListener('keydown', event => {
+					if (event.key === 'Enter' || event.key === ' ') {
+						event.preventDefault();
+						event.stopPropagation();
+						item.click();
+					}
+				});
 				item.innerHTML =
 					'<span class="status-badge ' + stClass + '">' + escapeHtml(stLetter) + '</span>' +
 					'<span class="file-name"' + (stLetter === 'D' ? ' style="text-decoration:line-through;opacity:0.7;"' : '') + '>' + escapeHtml(fileName) + '</span>' +
@@ -1810,7 +1843,15 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 					msg.currentBranch,
 					msg.filter ? msg.filter.branch : 'ALL'
 				);
-				if (msg.filter) {
+				if (msg.filter && !filtersInitialized) {
+					filtersInitialized = true;
+					document.getElementById('fSearch').value = msg.filter.searchPattern || '';
+					document.getElementById('fUser').value = msg.filter.user || '';
+					document.getElementById('fDate').value = msg.filter.dateRange || 'all';
+					isRegexActive = !!msg.filter.isRegex;
+					fRegexBtn.classList.toggle('active', isRegexActive);
+				}
+				if (msg.filter && document.activeElement.id !== 'fPath') {
 					document.getElementById('fPath').value = msg.filter.pathFilter || '';
 				}
 				renderLog(msg.commits || []);
@@ -1835,5 +1876,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 </html>`;
 	}
 
-	public dispose(): void {}
+	public dispose(): void {
+		this.view?.dispose();
+	}
 }

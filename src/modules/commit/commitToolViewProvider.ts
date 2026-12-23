@@ -14,9 +14,9 @@ import { CommitWorkflowService } from './commitWorkflowService';
  * 72-char commit message box, Amend / Sign-off / GPG / Author options,
  * Pre-Commit Quality Gate toggles, and split Commit / Commit & Push buttons.
  */
-export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
+export class CommitToolViewProvider implements vscode.Disposable {
 	public static readonly viewType = 'commitPro.commitToolView';
-	private view?: vscode.WebviewView;
+	private view?: vscode.WebviewPanel;
 	private readonly subscriptions: vscode.Disposable[] = [];
 
 	constructor(
@@ -34,23 +34,29 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 		);
 	}
 
-	public resolveWebviewView(webviewView: vscode.WebviewView): void {
-		this.view = webviewView;
-		webviewView.webview.options = {
-			enableScripts: true
-		};
-
-		webviewView.webview.html = this.getHtml(webviewView.webview);
-
-		webviewView.webview.onDidReceiveMessage(async msg => {
+	private openEditor(): void {
+		if (this.view) {
+			this.view.reveal(this.view.viewColumn);
+			return;
+		}
+		const panel = vscode.window.createWebviewPanel(
+			CommitToolViewProvider.viewType, 'Commit', vscode.ViewColumn.Active,
+			{ enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] }
+		);
+		this.view = panel;
+		panel.onDidDispose(() => {
+			this.view = undefined;
+		});
+		const reply = (message: unknown) => this.view === panel ? panel.webview.postMessage(message) : undefined;
+		panel.webview.onDidReceiveMessage(async msg => {
 			const repo = this.repoManager.getActiveRepository();
 			if (!repo || (msg.repoRoot && msg.repoRoot !== repo.rootPath)) {
 				this.postStateToWebview();
 				if (msg.type === 'draft') {
-					await webviewView.webview.postMessage({ type: 'suggestion' });
+					await reply({ type: 'suggestion' });
 				}
 				if (msg.type === 'commit') {
-					await webviewView.webview.postMessage({ type: 'commitFailed' });
+					await reply({ type: 'commitFailed' });
 				}
 				return;
 			}
@@ -66,6 +72,15 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 					await this.changelistStore.setActiveChangelist(repo.rootPath, msg.changelistId);
 					break;
 
+				case 'history':
+					await vscode.commands.executeCommand('commitPro.focusLogWindow');
+					break;
+				case 'commands':
+					await vscode.commands.executeCommand('commitPro.gitCommands');
+					break;
+				case 'mode':
+					await vscode.commands.executeCommand('commitPro.toggleStagingMode');
+					break;
 				case 'newChangelist':
 					await vscode.commands.executeCommand('commitPro.newChangelist');
 					break;
@@ -80,10 +95,10 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 								change.originalRelativePath ?? change.relativePath, 'HEAD');
 							const after = this.scmProvider.createRevisionUri(repo.rootPath, change.relativePath, ':0');
 							await vscode.commands.executeCommand('vscode.diff', before, after,
-								path.basename(change.relativePath) + ' (HEAD ↔ Index)');
+								path.basename(change.relativePath) + ' (HEAD ↔ Index)', { preview: false });
 						}
 					} else {
-						await this.scmProvider.openFileDiff(uri);
+						await this.scmProvider.openFileDiff(uri, { preview: false });
 					}
 					break;
 				}
@@ -99,14 +114,14 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 						vscode.window.showWarningMessage('Draft unavailable. ' +
 							(error instanceof Error ? error.message : String(error)));
 					} finally {
-						await webviewView.webview.postMessage({ type: 'suggestion', repoRoot: repo.rootPath, message });
+						await reply({ type: 'suggestion', repoRoot: repo.rootPath, message });
 					}
 					break;
 				}
 
 				case 'loadLastMessage': {
 					const lastMsg = await this.gitCli.getLastCommitMessage(repo.rootPath);
-					this.view?.webview.postMessage({ type: 'setCommitMessage', repoRoot: repo.rootPath, message: lastMsg });
+					await reply({ type: 'setCommitMessage', repoRoot: repo.rootPath, message: lastMsg });
 					break;
 				}
 
@@ -134,7 +149,7 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 					} catch (error) {
 						vscode.window.showErrorMessage(String(error));
 					} finally {
-						await webviewView.webview.postMessage({
+						await reply({
 							type: ok ? 'commitSucceeded' : 'commitFailed', repoRoot: repo.rootPath
 						});
 					}
@@ -143,11 +158,11 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 			}
 		});
 
-		this.postStateToWebview();
+		panel.webview.html = this.getHtml(panel.webview);
 	}
 
 	public focus(): void {
-		this.view?.show?.(true);
+		this.openEditor();
 		this.postStateToWebview();
 	}
 
@@ -335,7 +350,7 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 		body { padding: 4px 8px; }
 		.header, .changelist-bar, .files-box { margin-bottom: 3px; }
 		textarea { min-height: 44px; scroll-margin-bottom: 42px; }
-		.btn-row { position: sticky; bottom: 0; padding: 4px 0; background: var(--vscode-sideBar-background); }
+		.btn-row { position: sticky; bottom: 0; padding: 4px 0; background: var(--vscode-editor-background); }
 	}
 	.btn-row button { padding-inline: 4px; }
 	body[class*="high-contrast"] :is(button, textarea, input, select, .files-box) {
@@ -346,14 +361,45 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 	#suggestion { background: var(--vscode-textCodeBlock-background); padding: 8px; margin-bottom: 8px;
 		border-left: 2px solid var(--vscode-focusBorder); overflow-wrap: anywhere; }
 	#suggestion p { margin: 0 0 8px; }
+	* { box-sizing: border-box; }
+	body { padding: 0; background: var(--vscode-editor-background); display: flex; flex-direction: column; height: 100vh; }
+	.header { padding: 10px 16px; gap: 6px; margin: 0; flex-wrap: wrap; border-bottom: 1px solid var(--vscode-panel-border); }
+	#repoLabel { flex: 1 1 120px; font-size: 14px; }
+	main { display: grid; grid-template-columns: minmax(240px, 2fr) minmax(340px, 3fr); flex: 1; min-height: 0; }
+	section { min-width: 0; padding: clamp(12px, 2vw, 30px); overflow: auto; }
+	.changes { display: flex; flex-direction: column; border-right: 1px solid var(--vscode-panel-border); }
+	.section-heading, .msg-header { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-bottom: 16px; }
+	h2 { margin: 0 auto 0 0; font-size: 15px; font-weight: 600; }
+	.files-box { flex: 1; min-height: 100px; max-height: none; padding: 8px; }
+	.file-row { padding: 5px; }
+	.file-name, .options-grid, textarea { font-size: 13px; }
+	textarea { height: clamp(150px, 33vh, 480px); line-height: 1.6; padding: 12px; margin-bottom: 16px; }
+	.msg-header button { font-size: 12px; padding: 6px 8px; }
+	#charCount { color: var(--vscode-descriptionForeground); }
+	summary { padding: 10px 0; }
+	.options-grid { gap: 10px; grid-template-columns: repeat(auto-fit,minmax(min(170px,100%),1fr)); }
+	.btn-row button { min-height: 36px; font-size: 13px; }
+	button.secondary { border: 1px solid var(--vscode-button-border, var(--vscode-panel-border)); }
+	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+	@media (max-width: 659px) {
+		main { display: block; flex: none; }
+		.changes { border: 0; }
+		.files-box { flex: auto; min-height: 0; max-height: 32vh; }
+		textarea { height: 145px; }
+	}
 </style>
 </head>
 <body>
 	<div class="header">
 		<span id="repoLabel">Commit Tool Window</span>
+		<button class="secondary" id="history">Commits</button>
+		<button class="secondary" id="commands">Git commands</button>
 		<button class="secondary" id="refreshBtn" title="Refresh Status">↻</button>
 	</div>
 
+	<main>
+	<section class="changes">
+		<div class="section-heading"><h2>Changes</h2><button class="secondary" id="mode" title="Switch between changelists and Git index">Changelist ⇄</button></div>
 	<div class="changelist-bar">
 		<select id="changelistSelect" title="Active Changelist"></select>
 		<button class="secondary" id="newListBtn" title="New Changelist">+ List</button>
@@ -362,7 +408,11 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 	<label id="selection"><input type="checkbox" id="allFiles"> <span id="count"></span></label>
 	<div class="files-box"  id="filesContainer"></div>
 
+	<p class="hint">Select a file name to open its diff in a separate tab.</p>
+	</section>
+	<section class="compose">
 	<div class="msg-header">
+		<h2>Commit message</h2>
 		<span id="charCount">0 / 72</span>
 		<button class="secondary" id="lastMsgBtn" title="Use last commit message">Last message</button>
 		<button class="secondary" id="draftBtn" disabled title="Draft with a VS Code language model or local summary">✦ Draft</button>
@@ -402,6 +452,8 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 		<button class="flex-1 secondary" disabled id="commitPushBtn">Commit &amp; Push…</button>
 	</div>
 
+	</section>
+	</main>
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
 		let currentState = null;
@@ -445,7 +497,11 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 			vscode.setState({ drafts: [...drafts] });
 		}
 
+		for (const type of ['history', 'commands', 'mode']) {
+			byId(type).onclick = () => vscode.postMessage({ type });
+		}
 		function update() {
+			byId('mode').disabled = busy;
 			const length = Array.from(commitMsg.value.split('\\n')[0]).length;
 			charCount.textContent = length + ' / 72' + (length > 72 ? ' · Long subject' : '');
 			charCount.classList.toggle('long', length > 72);
@@ -458,7 +514,7 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 			byId('count').textContent = index ? n + ' staged' : n + ' of ' + total + ' selected';
 			const hint = busy ? 'Committing…' : !currentState ? 'Open a Git repository to begin.' :
 				currentState.conflicts ? 'Resolve conflicts before committing.' :
-				!n && !amend.checked ? (index ? 'Stage changes in Source Control.' : 'Select files to commit.') :
+				!n && !amend.checked ? (index ? 'Stage changes in Source Control.' : total ? 'Select files to commit.' : 'No changes to commit.') :
 				!commitMsg.value.trim() ? 'Enter a commit message.' : '';
 			byId('feedback').textContent = hint || (amend.checked ? 'This replaces the last commit.' : '');
 			byId('commitBtn').textContent = amend.checked ? 'Amend' : 'Commit';
@@ -557,6 +613,7 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 				currentState = msg;
 				byId('repoLabel').textContent = msg.repoName + ' · ' + msg.branch;
 				byId('repoLabel').title = msg.repoRoot;
+				byId('mode').textContent = index ? 'Git index ⇄' : 'Changelist ⇄';
 				changelistSelect.parentElement.hidden = index;
 				byId('indexHint').hidden = !index;
 				byId('gateFormat').disabled = byId('gateImports').disabled = index;
@@ -575,6 +632,7 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 				}
 
 				const nextScope = JSON.stringify([msg.repoRoot, msg.stagingMode, activeList?.id]);
+				const focused = document.hasFocus() && scope === nextScope && filesContainer.contains(document.activeElement) ? { file: document.activeElement.dataset.file, tag: document.activeElement.tagName } : null;
 				if (scope !== nextScope) choices.clear();
 				scope = nextScope;
 				const files = index ? msg.staged : activeList?.files || [];
@@ -589,13 +647,16 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 					const box = document.createElement('input');
 					box.type = 'checkbox';
 					box.dataset.file = file;
-					box.setAttribute('aria-label', file);
+					box.setAttribute('aria-label', (index ? 'Staged file: ' : 'Include in commit: ') + file);
 					box.checked = index || (previous.get(file) ?? tracked);
 					choices.set(file, box.checked);
 					box.onchange = () => { choices.set(file, box.checked); update(); };
 					const name = document.createElement('button');
 					name.className = 'file-name';
-					name.title = name.textContent = file;
+					name.dataset.file = file;
+					name.setAttribute('aria-label', 'Open diff for ' + file);
+					name.textContent = file;
+					name.title = 'Open diff for ' + file;
 					name.onclick = () => vscode.postMessage({ type: 'openDiff', repoRoot: msg.repoRoot, relativePath: file });
 					row.append(box, name);
 					filesContainer.append(row);
@@ -609,8 +670,9 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 					for (const file of extra) addFile(file, false);
 				}
 				if (!files.length && !extra.length) {
-					filesContainer.textContent = index ? 'No staged files' : 'No changes in this list';
+					filesContainer.textContent = index ? 'No staged files. Stage changes in Source Control.' : 'No changes in this list';
 				}
+				if (focused?.file && !busy) Array.from(filesContainer.querySelectorAll('[data-file]')).find(el => el.dataset.file === focused.file && el.tagName === focused.tag)?.focus({ preventScroll: true });
 				filesContainer.scrollTop = scroll;
 			} else if (msg.type === 'empty') {
 				currentState = null;
@@ -649,6 +711,7 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 	}
 
 	public dispose(): void {
+		this.view?.dispose();
 		this.subscriptions.forEach(subscription => subscription.dispose());
 		this.view = undefined;
 	}

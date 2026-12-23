@@ -18,6 +18,7 @@ interface BranchQuickPickItem extends vscode.QuickPickItem {
  */
 export class BranchWidgetService implements vscode.Disposable {
 	private readonly statusBarItem: vscode.StatusBarItem;
+	private readonly commitsItem = vscode.window.createStatusBarItem('commitPro.commits', vscode.StatusBarAlignment.Left, 94);
 	private readonly recentBranchesByRepo = new Map<string, string[]>();
 
 	constructor(
@@ -27,6 +28,10 @@ export class BranchWidgetService implements vscode.Disposable {
 		private readonly protectedGuard: ProtectedBranchGuard
 	) {
 		this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
+		this.commitsItem.name = 'CommitPro: Commits';
+		this.commitsItem.text = '$(git-commit) Commits';
+		this.commitsItem.tooltip = 'Open Commits in Editor';
+		this.commitsItem.command = 'commitPro.focusLogWindow';
 		this.statusBarItem.command = 'commitPro.showBranchesPopup';
 		this.repoManager.onDidChangeRepositories(() => this.updateStatusBar());
 		this.scmProvider.onDidUpdateStatus(() => this.updateStatusBar());
@@ -37,6 +42,7 @@ export class BranchWidgetService implements vscode.Disposable {
 		const repo = this.repoManager.getActiveRepository();
 		if (!repo) {
 			this.statusBarItem.hide();
+			this.commitsItem.hide();
 			return;
 		}
 
@@ -57,6 +63,7 @@ export class BranchWidgetService implements vscode.Disposable {
 			`*Click to open Branches Popup*`
 		);
 		this.statusBarItem.show();
+		this.commitsItem.show();
 	}
 
 	public async showBranchesPopup(): Promise<void> {
@@ -318,5 +325,6 @@ export class BranchWidgetService implements vscode.Disposable {
 
 	public dispose(): void {
 		this.statusBarItem.dispose();
+		this.commitsItem.dispose();
 	}
 }

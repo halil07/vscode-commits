@@ -235,7 +235,7 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 		}
 	}
 
-	public async openFileDiff(resourceUri?: vscode.Uri): Promise<void> {
+	public async openFileDiff(resourceUri?: vscode.Uri, options?: vscode.TextDocumentShowOptions): Promise<void> {
 		const targetUri = resourceUri ?? vscode.window.activeTextEditor?.document.uri;
 		if (!targetUri) {
 			return;
@@ -246,7 +246,7 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 			'vscode.diff',
 			origUri,
 			targetUri,
-			`${fileName} (HEAD ↔ Working Tree)`
+			`${fileName} (HEAD ↔ Working Tree)`, options
 		);
 	}
 
