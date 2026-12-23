@@ -13,3 +13,5 @@ vitest.config.mts
 eslint.config.mjs
 pnpm-lock.yaml
 Rapor.md
+pnpm-workspace.yaml
+e2e/**

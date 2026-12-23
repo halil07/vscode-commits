@@ -66,6 +66,7 @@ export class GitCliService implements vscode.Disposable {
 					env: {
 						...process.env,
 						GIT_TERMINAL_PROMPT: '0',
+						GIT_OPTIONAL_LOCKS: '0',
 						LC_ALL: 'C.UTF-8',
 						...(options?.env ?? {})
 					}
@@ -136,7 +137,7 @@ export class GitCliService implements vscode.Disposable {
 	}> {
 		const { stdout } = await this.execGit(repoRoot, [
 			'status',
-			'--porcelain=v2',
+			'--porcelain=v2', '-z',
 			'--branch',
 			'--untracked-files=all'
 		]);
@@ -148,7 +149,7 @@ export class GitCliService implements vscode.Disposable {
 		let isDetached = false;
 		const changes: GitFileChange[] = [];
 
-		const lines = stdout.split(/\r?\n/);
+		const lines = stdout.split('\0').values();
 		for (const line of lines) {
 			if (!line) {
 				continue;
@@ -179,23 +180,13 @@ export class GitCliService implements vscode.Disposable {
 				const indexStatus = (xy[0] || '.') as FileStatusCode | '.';
 				const workTreeStatus = (xy[1] || '.') as FileStatusCode | '.';
 
-				let relativePath: string;
-				let originalRelativePath: string | undefined;
-				if (isRename) {
-					const tabParts = line.split('\t');
-					const firstSegmentFields = tabParts[0].split(' ');
-					relativePath = firstSegmentFields.slice(9).join(' ');
-					originalRelativePath = tabParts[1];
-				} else {
-					relativePath = fields.slice(8).join(' ');
-				}
-
-				const normalizedRelPath = relativePath.replace(/\\/g, '/');
+				const normalizedRelPath = fields.slice(isRename ? 9 : 8).join(' ');
+				const originalRelativePath = isRename ? lines.next().value : undefined;
 				const uri = vscode.Uri.file(path.join(repoRoot, normalizedRelPath));
 				changes.push({
 					repoRoot,
 					relativePath: normalizedRelPath,
-					originalRelativePath: originalRelativePath?.replace(/\\/g, '/'),
+					originalRelativePath,
 					uri,
 					indexStatus,
 					workTreeStatus,
@@ -206,7 +197,7 @@ export class GitCliService implements vscode.Disposable {
 				});
 			} else if (line.startsWith('u ')) {
 				const fields = line.split(' ');
-				const relativePath = fields.slice(10).join(' ').replace(/\\/g, '/');
+				const relativePath = fields.slice(10).join(' ');
 				const uri = vscode.Uri.file(path.join(repoRoot, relativePath));
 				changes.push({
 					repoRoot,
@@ -220,7 +211,7 @@ export class GitCliService implements vscode.Disposable {
 					isModifiedInWorkTree: true
 				});
 			} else if (line.startsWith('? ')) {
-				const relativePath = line.slice(2).trim().replace(/\\/g, '/');
+				const relativePath = line.slice(2);
 				const uri = vscode.Uri.file(path.join(repoRoot, relativePath));
 				changes.push({
 					repoRoot,
@@ -272,8 +263,18 @@ export class GitCliService implements vscode.Disposable {
 	}
 
 	public async commit(repoRoot: string, options: CommitOptions, specificFiles?: string[]): Promise<string> {
-		if (specificFiles && specificFiles.length > 0) {
-			await this.execGit(repoRoot, ['add', '--', ...specificFiles]);
+		const literal = { env: { GIT_LITERAL_PATHSPECS: '1' } };
+		if (specificFiles?.length === 0 && !options.amend) {
+			throw new Error('Select files to commit.');
+		}
+		if (specificFiles?.length) {
+			// Tracked paths (including staged deletions) are handled by commit --only.
+			const { stdout } = await this.execGit(repoRoot,
+				['ls-files', '--others', '--exclude-standard', '-z', '--', ...specificFiles], literal);
+			const newPaths = stdout.split('\0').filter(Boolean);
+			if (newPaths.length) {
+				await this.execGit(repoRoot, ['add', '--intent-to-add', '--', ...newPaths], literal);
+			}
 		}
 
 		const args: string[] = ['commit', '-m', options.message];
@@ -294,9 +295,11 @@ export class GitCliService implements vscode.Disposable {
 		}
 		if (specificFiles && specificFiles.length > 0) {
 			args.push('--only', '--', ...specificFiles);
+		} else if (specificFiles && options.amend) {
+			args.push('--only');
 		}
 
-		const { stdout } = await this.execGit(repoRoot, args);
+		const { stdout } = await this.execGit(repoRoot, args, literal);
 		return stdout;
 	}
 
@@ -612,11 +615,15 @@ export class GitCliService implements vscode.Disposable {
 			}
 		}
 
-		if (filter?.searchPattern && filter.searchPattern.trim()) {
+		const search = filter?.searchPattern?.trim() ?? '';
+		const hashPrefix = !filter?.isRegex && /^[0-9a-f]{7,40}$/i.test(search) ? search.toLowerCase() : '';
+		if (filter?.searchPattern && search && !hashPrefix) {
 			args.push(`--grep=${filter.searchPattern.trim()}`);
 			args.push('-i');
 			if (filter.isRegex) {
 				args.push('-E');
+			} else {
+				args.push('--fixed-strings');
 			}
 		}
 
@@ -635,7 +642,7 @@ export class GitCliService implements vscode.Disposable {
 				continue;
 			}
 			const [hash, shortHash, parentsRaw, authorName, authorEmail, authorDateIso, committerDateIso, refsRaw, subject] = line.split(sep);
-			if (!hash) {
+			if (!hash || (hashPrefix && !hash.startsWith(hashPrefix) && !subject?.toLowerCase().includes(hashPrefix))) {
 				continue;
 			}
 			const parents = parentsRaw ? parentsRaw.trim().split(' ').filter(Boolean) : [];
@@ -701,28 +708,22 @@ export class GitCliService implements vscode.Disposable {
 	public async getCommitChangedFiles(repoRoot: string, commitHash: string): Promise<CommitFileDelta[]> {
 		const { stdout } = await this.execGit(
 			repoRoot,
-			['diff-tree', '--no-commit-id', '--name-status', '-r', '-m', '--root', commitHash],
+			['diff-tree', '--no-commit-id', '--name-status', '-z', '-M', '-r', '-m', '--root', commitHash],
 			{ allowNonZeroExit: true }
 		);
 
 		const deltas: CommitFileDelta[] = [];
 		const seen = new Set<string>();
-		for (const line of stdout.split(/\r?\n/)) {
-			if (!line.trim()) {
+		const fields = stdout.split('\0').values();
+		for (const status of fields) {
+			const original = fields.next().value;
+			const moved = /^[RC]/.test(status);
+			const relativePath = moved ? fields.next().value : original;
+			if (!relativePath || seen.has(relativePath)) {
 				continue;
 			}
-			const parts = line.split('\t');
-			const status = parts[0]?.trim() || 'M';
-			const relPath = (parts[2] || parts[1] || '').replace(/\\/g, '/');
-			if (!relPath || seen.has(relPath)) {
-				continue;
-			}
-			seen.add(relPath);
-			deltas.push({
-				status,
-				relativePath: relPath,
-				oldRelativePath: parts[2] ? parts[1]?.replace(/\\/g, '/') : undefined
-			});
+			seen.add(relativePath);
+			deltas.push({ status, relativePath, oldRelativePath: moved ? original : undefined });
 		}
 		return deltas;
 	}
@@ -949,7 +950,12 @@ export class GitCliService implements vscode.Disposable {
 			args.push('--3way');
 		}
 		args.push(patchFilePath);
-		return this.execGit(repoRoot, args, { allowNonZeroExit: true });
+		const result = await this.execGit(repoRoot, args, { allowNonZeroExit: true });
+		if (result.exitCode && /index\.lock.*(?:file exists|already exists)/i.test(result.stderr)) {
+			await new Promise(resolve => setTimeout(resolve, 300));
+			return this.execGit(repoRoot, args, { allowNonZeroExit: true });
+		}
+		return result;
 	}
 
 	public dispose(): void {

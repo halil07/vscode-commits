@@ -26,7 +26,7 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 	private readonly _onDidUpdateStatus = new vscode.EventEmitter<string>();
 	public readonly onDidUpdateStatus = this._onDidUpdateStatus.event;
 
-	private refreshTimer?: NodeJS.Timeout;
+	private readonly refreshTimers = new Map<string, NodeJS.Timeout>();
 
 	constructor(
 		private readonly gitCli: GitCliService,
@@ -78,6 +78,8 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 
 		for (const [rootPath, ctx] of this.scmByRepo.entries()) {
 			if (!currentRoots.has(rootPath)) {
+				clearTimeout(this.refreshTimers.get(rootPath));
+				this.refreshTimers.delete(rootPath);
 				this.disposeRepoContext(ctx);
 				this.scmByRepo.delete(rootPath);
 			}
@@ -115,12 +117,11 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 	}
 
 	private scheduleDebouncedRefresh(repoRoot: string): void {
-		if (this.refreshTimer) {
-			clearTimeout(this.refreshTimer);
-		}
-		this.refreshTimer = setTimeout(() => {
+		clearTimeout(this.refreshTimers.get(repoRoot));
+		this.refreshTimers.set(repoRoot, setTimeout(() => {
+			this.refreshTimers.delete(repoRoot);
 			void this.refreshRepository(repoRoot);
-		}, 350);
+		}, 250));
 	}
 
 	public async refreshRepository(repoRoot: string): Promise<void> {
@@ -254,9 +255,10 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 	}
 
 	public dispose(): void {
-		if (this.refreshTimer) {
-			clearTimeout(this.refreshTimer);
+		for (const timer of this.refreshTimers.values()) {
+			clearTimeout(timer);
 		}
+		this.refreshTimers.clear();
 		for (const ctx of this.scmByRepo.values()) {
 			this.disposeRepoContext(ctx);
 		}

@@ -19,6 +19,7 @@ import { InteractiveRebasePanel } from '../branches/interactiveRebasePanel';
 export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
 	public static readonly viewType = 'commitPro.logView';
 	private view?: vscode.WebviewView;
+	private refreshId = 0;
 	private currentFilter: GitLogFilter = {
 		branch: 'ALL',
 		dateRange: 'all',
@@ -162,11 +163,15 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 			return;
 		}
 
+		const request = ++this.refreshId;
 		const [commits, branches] = await Promise.all([
 			this.gitCli.getCommitLog(repo.rootPath, this.currentFilter),
 			this.gitCli.getBranches(repo.rootPath, this.protectedGuard.getProtectedPatterns())
 		]);
 
+		if (request !== this.refreshId) {
+			return;
+		}
 		const localBranches = branches
 			.filter(b => !b.isRemote)
 			.map(b => ({ name: b.name, isCurrent: b.isCurrent }));
@@ -405,7 +410,13 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 				if (!modePick) {
 					return;
 				}
-				if (modePick.mode === 'hard' && !this.protectedGuard.canRewriteHistory(currentBranch, 'Hard Reset')) {
+				if (!this.protectedGuard.canRewriteHistory(currentBranch, 'Reset Branch')) {
+					return;
+				}
+				if (modePick.mode === 'hard' && await vscode.window.showWarningMessage(
+					'Discard tracked working and staged changes and reset to ' + shortSha + '?',
+					{ modal: true }, 'Hard Reset'
+				) !== 'Hard Reset') {
 					return;
 				}
 				await this.gitCli.resetBranch(repoRoot, commitHash, modePick.mode);
@@ -554,7 +565,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		border-color: var(--accent);
 	}
 	.branch-icon {
-		color: #58a6ff;
+		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
 		font-size: 12px;
 		font-weight: 700;
 	}
@@ -616,7 +627,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	.regex-toggle.active {
 		opacity: 1;
 		background: rgba(56, 139, 253, 0.25);
-		color: #79c0ff;
+		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
 		border-color: rgba(56, 139, 253, 0.5);
 	}
 
@@ -711,7 +722,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	/* Sticky Table Header & Rows */
 	.table-header {
 		display: grid;
-		grid-template-columns: 105px 1fr 145px 100px 76px;
+		grid-template-columns: 85px minmax(0,1fr) 125px 90px 76px;
 		align-items: center;
 		height: 25px;
 		padding: 0 10px;
@@ -732,7 +743,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	}
 	.commit-row {
 		display: grid;
-		grid-template-columns: 105px 1fr 145px 100px 76px;
+		grid-template-columns: 85px minmax(0,1fr) 125px 90px 76px;
 		align-items: center;
 		height: var(--row-height);
 		padding: 0 10px;
@@ -787,22 +798,22 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	.badge-head {
 		background: rgba(240, 136, 62, 0.18);
 		border: 1px solid rgba(240, 136, 62, 0.65);
-		color: #ff9b50;
+		color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-foreground));
 	}
 	.badge-local {
 		background: rgba(46, 160, 67, 0.18);
 		border: 1px solid rgba(46, 160, 67, 0.5);
-		color: #7ee787;
+		color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground));
 	}
 	.badge-remote {
 		background: rgba(56, 139, 253, 0.18);
 		border: 1px solid rgba(56, 139, 253, 0.5);
-		color: #79c0ff;
+		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
 	}
 	.badge-tag {
 		background: rgba(210, 153, 34, 0.16);
 		border: 1px solid rgba(210, 153, 34, 0.45);
-		color: #e3b341;
+		color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-foreground));
 	}
 
 	/* Author Cell with Avatar */
@@ -871,7 +882,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		padding: 2px 7px;
 		border-radius: 4px;
 		background: rgba(56, 139, 253, 0.16);
-		color: #79c0ff;
+		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
 		cursor: pointer;
 		border: 1px solid rgba(56, 139, 253, 0.35);
 	}
@@ -960,10 +971,10 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		font-family: var(--vscode-editor-font-family, monospace);
 		flex-shrink: 0;
 	}
-	.st-M { background: rgba(210, 153, 34, 0.22); color: #e3b341; }
-	.st-A { background: rgba(46, 160, 67, 0.22); color: #7ee787; }
-	.st-D { background: rgba(248, 81, 73, 0.22); color: #ff7b72; }
-	.st-R { background: rgba(188, 140, 255, 0.22); color: #d2a8ff; }
+	.st-M { background: rgba(210, 153, 34, 0.22); color: var(--vscode-gitDecoration-modifiedResourceForeground, var(--vscode-foreground)); }
+	.st-A { background: rgba(46, 160, 67, 0.22); color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground)); }
+	.st-D { background: rgba(248, 81, 73, 0.22); color: var(--vscode-errorForeground, var(--vscode-foreground)); }
+	.st-R { background: rgba(188, 140, 255, 0.22); color: var(--vscode-gitDecoration-renamedResourceForeground, var(--vscode-foreground)); }
 	.file-name {
 		font-weight: 600;
 		white-space: nowrap;
@@ -1048,7 +1059,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 		color: var(--vscode-menu-selectionForeground, var(--vscode-list-activeSelectionForeground, #ffffff));
 	}
 	.ctx-item.danger {
-		color: #ff7b72;
+		color: var(--vscode-errorForeground, var(--vscode-foreground));
 	}
 	.ctx-item.danger:hover {
 		background: rgba(248, 81, 73, 0.25);
@@ -1090,6 +1101,37 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 	}
 	#toast.visible {
 		opacity: 1;
+	}
+	.log-section { container-type: inline-size; min-width: min(300px, 50vw); }
+	.table-header > div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.details-pane { width: clamp(265px, 34vw, 410px); min-width: min(260px, 46vw); }
+	.commit-subject-text { order: -1; flex: 1; min-width: 50%; }
+	.subject-cell .badge { max-width: 28%; overflow: hidden; }
+	.commit-row.selected .badge { color: inherit; border-color: currentColor; background: transparent; }
+	.commit-row.selected :is(.hash-cell,.author-cell,.date-cell) { opacity: 1; }
+	@container (max-width: 720px) {
+		.table-header, .commit-row { grid-template-columns: 62px minmax(0,1fr) 100px 78px; }
+		.table-header > :last-child, .hash-cell { display: none; }
+		.subject-cell .badge:not(:first-child) { display: none; }
+	}
+	@container (max-width: 540px) {
+		.table-header, .commit-row { grid-template-columns: 48px minmax(0,1fr) 88px; }
+		.table-header > :nth-child(4), .date-cell { display: none; }
+	}
+	@container (max-width: 385px) {
+		.table-header, .commit-row { grid-template-columns: 48px minmax(0,1fr); }
+		.table-header > :nth-child(3), .author-cell, .subject-cell .badge { display: none; }
+	}
+	@media (max-width: 580px) {
+		.top-toolbar { max-height: 34vh; overflow: auto; }
+		.toolbar-right { flex-wrap: wrap; }
+		.split-layout { flex-direction: column; }
+		.details-pane { width: 100% !important; max-width: none; height: 45%; }
+		.resizer { display: none; }
+	}
+	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+	body[class*="high-contrast"] :is(button,.badge,.commit-row.selected,.meta-pill) {
+		border: 1px solid var(--vscode-contrastBorder, currentColor); opacity: 1;
 	}
 </style>
 </head>
@@ -1154,7 +1196,7 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 				<div class="log-table-wrap" id="commitList" tabindex="0"></div>
 			</div>
 
-			<div class="resizer" id=" paneResizer"></div>
+			<div class="resizer" id="paneResizer"></div>
 
 			<div class="details-pane" id="detailsPane">
 				<div class="inspector-empty">Select or right-click a commit to inspect changed files &amp; run commit actions.</div>
@@ -1619,6 +1661,8 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 			commitListEl.innerHTML = '';
 
 			if (currentCommits.length === 0) {
+				selectedCommit = null;
+				detailsPaneEl.replaceChildren();
 				commitListEl.innerHTML = '<div class="inspector-empty">No commits match the selected branch or filter criteria.</div>';
 				return;
 			}
@@ -1770,13 +1814,13 @@ export class GitLogViewProvider implements vscode.WebviewViewProvider, vscode.Di
 					document.getElementById('fPath').value = msg.filter.pathFilter || '';
 				}
 				renderLog(msg.commits || []);
-			} else if (msg.type === 'commitDetails') {
+			} else if (msg.type === 'commitDetails' && msg.hash === selectedCommit) {
 				renderDetails(msg);
 			} else if (msg.type === 'consoleData') {
 				consoleView.innerHTML = (msg.commands || []).map(cmd =>
 					'<div class="cmd-entry">' +
 						'<span style="opacity:0.55;">' + escapeHtml(cmd.timestampIso.slice(11, 19)) + '</span>' +
-						'<code style="color:#79c0ff;font-weight:600;">' + escapeHtml(cmd.command) + '</code>' +
+						'<code style="color:var(--vscode-textLink-foreground);font-weight:600;">' + escapeHtml(cmd.command) + '</code>' +
 						'<span style="margin-left:auto;opacity:0.65;">' + cmd.durationMs + 'ms • exit ' + cmd.exitCode + '</span>' +
 					'</div>'
 				).join('');

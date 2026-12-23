@@ -308,7 +308,7 @@ export const workspace = {
 			const content = String((arg as { content?: string }).content ?? '');
 			return {
 				uri: Uri.file('/tmp/inmemory.txt'),
-				getText: () => content,
+				getText: (): string => content,
 				lineCount: content.split('\n').length,
 				save: vi.fn(async () => true)
 			};
@@ -316,11 +316,13 @@ export const workspace = {
 		const uri = arg instanceof Uri ? arg : Uri.file(String(arg));
 		return {
 			uri,
-			getText: () => 'line1\nline2\nTODO: fix this\n',
+			getText: (): string => 'line1\nline2\nTODO: fix this\n',
 			lineCount: 3,
+			lineAt: (line: number) => ({ text: ['line1', 'line2', 'TODO: fix this'][line] }),
 			save: vi.fn(async () => true)
 		};
 	}),
+	onDidCloseTextDocument: new EventEmitter<unknown>().event,
 	registerTextDocumentContentProvider: vi.fn(() => ({ dispose: vi.fn() }))
 };
 

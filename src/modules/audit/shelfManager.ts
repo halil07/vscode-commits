@@ -19,6 +19,7 @@ export class ShelfOrStashTreeItem extends vscode.TreeItem {
 	) {
 		super(label, collapsibleState);
 		this.contextValue = kind;
+		this.id = shelfEntry?.id ?? stashEntry?.ref ?? kind + ':' + label;
 		this.description = description;
 		this.tooltip = tooltip;
 		if (kind === 'shelfEntry') {
@@ -37,6 +38,8 @@ export class ShelfOrStashTreeItem extends vscode.TreeItem {
  * Supports unshelving onto dirty working trees with 3-way merge (`git apply --3way`).
  */
 export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeItem>, vscode.Disposable {
+	private readonly sections = ['Patch Shelf (.patch + Base Revision)', 'Git Native Stashes']
+		.map(label => new ShelfOrStashTreeItem(label, vscode.TreeItemCollapsibleState.Expanded, 'section'));
 	private readonly _onDidChangeTreeData = new vscode.EventEmitter<ShelfOrStashTreeItem | undefined | void>();
 	public readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
@@ -187,6 +190,8 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 
 		if (res.exitCode === 0) {
 			vscode.window.showInformationMessage(`Unshelved "${target.name}" cleanly.`);
+		} else if (!this.scmProvider.getLatestChanges(target.repoRoot).some(c => c.isConflicted)) {
+			vscode.window.showErrorMessage('Could not apply shelf: ' + (res.stderr.trim() || res.stdout.trim()));
 		} else {
 			const choice = await vscode.window.showWarningMessage(
 				`Unshelving "${target.name}" produced conflicts. Open 3-Pane Conflict Resolver?`,
@@ -267,18 +272,7 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 		}
 
 		if (!element) {
-			return [
-				new ShelfOrStashTreeItem(
-					'Patch Shelf (.patch + Base Revision)',
-					vscode.TreeItemCollapsibleState.Expanded,
-					'section'
-				),
-				new ShelfOrStashTreeItem(
-					'Git Native Stashes',
-					vscode.TreeItemCollapsibleState.Expanded,
-					'section'
-				)
-			];
+			return this.sections;
 		}
 
 		if (element.label?.toString().startsWith('Patch Shelf')) {

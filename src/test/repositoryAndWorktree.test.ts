@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as vscode from 'vscode';
 import * as fs from 'fs/promises';
@@ -204,6 +205,18 @@ describe('RepositoryManager, WorktreeProvider & Full Extension Command Suite', (
 		} as unknown as vscode.ExtensionContext;
 
 		await activate(mockContext);
+		const { contributes } = JSON.parse(readFileSync('package.json', 'utf8'));
+		for (const { command } of contributes.commands) {
+			expect(registeredCommands.has(command), command).toBe(true);
+		}
+		for (const view of [...contributes.views.scm, ...contributes.views['commit-pro-panel']]) {
+			const register = view.type === 'webview' ? vscode.window.registerWebviewViewProvider :
+				vscode.window.registerTreeDataProvider;
+			expect(register).toHaveBeenCalledWith(view.id, expect.anything());
+		}
+		expect(contributes.keybindings).toContainEqual(expect.objectContaining({
+			command: 'commitPro.focusCommitWindow', key: 'alt+0'
+		}));
 
 		// Set active editor so editor-fallback branches in extension.ts are covered
 		(vscode.window as { activeTextEditor: unknown }).activeTextEditor = {

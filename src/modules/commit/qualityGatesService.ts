@@ -129,7 +129,7 @@ export class QualityGatesService {
 			const actions = await vscode.commands.executeCommand<(vscode.Command | vscode.CodeAction)[]>(
 				'vscode.executeCodeActionProvider',
 				fileUri,
-				new vscode.Range(0, 0, doc.lineCount, 0),
+				new vscode.Range(0, 0, doc.lineCount - 1, doc.lineAt(doc.lineCount - 1).text.length),
 				vscode.CodeActionKind.SourceOrganizeImports.value
 			);
 			if (actions && actions.length > 0) {

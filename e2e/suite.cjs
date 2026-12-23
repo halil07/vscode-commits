@@ -1,0 +1,434 @@
+/* global require, exports */
+/* eslint-disable @typescript-eslint/no-require-imports */
+const vscode = require('vscode');
+const fs = require('node:fs');
+const path = require('node:path');
+const process = require('node:process');
+const { execFileSync } = require('node:child_process');
+const assert = require('node:assert/strict');
+const { setTimeout: wait } = require('node:timers/promises');
+const root = process.env.CP_ROOT;
+const repo = path.join(root, 'repo');
+const log = (message) => fs.appendFileSync(path.join(root, 'results.txt'), message + '\n');
+const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: 'pipe' }).trim();
+const invoked = new Set();
+const command = (id, ...args) => {
+	invoked.add('commitPro.' + id);
+	return vscode.commands.executeCommand('commitPro.' + id, ...args);
+};
+async function until(read, label) {
+	for (let i = 0; i < 80; i++) {
+		const result = await read();
+		if (result) {
+			return result;
+		}
+		await wait(150);
+	}
+	throw new Error('Timeout: ' + label);
+}
+exports.run = async () => {
+	let page;
+	try {
+		const { chromium } = require('playwright-core');
+		const browser = await chromium.connectOverCDP('http://127.0.0.1:' + process.env.CP_PORT);
+		page = browser
+			.contexts()[0]
+			.pages()
+			.find((p) => p.url().includes('workbench'));
+		page.setDefaultTimeout(5000);
+		const frameFor = (selector) =>
+			until(async () => {
+				for (const f of page.frames()) {
+					if (
+						f.url().includes('webview') &&
+						(await f
+							.locator(selector)
+							.count()
+							.catch(() => 0))
+					) {
+						return f;
+					}
+				}
+			}, selector);
+		await vscode.extensions.getExtension('HalilCeyhan.commit-pro').activate();
+		await command('refresh');
+		for (const view of ['repositoryView', 'shelfView', 'worktreeView']) {
+			await command(view + '.focus');
+		}
+		log('Activated ' + vscode.version);
+		fs.appendFileSync(path.join(repo, 'example.txt'), 'last\n');
+		await command('refresh');
+		await command('focusCommitWindow');
+		const panel = await frameFor('#commitMsg');
+		await panel.locator('.file-name').first().waitFor();
+		await panel.locator('#commitMsg').fill('Panel test');
+		await panel.locator('#commitBtn').click();
+		await until(() => git('log', '-1', '--format=%s') === 'Panel test', 'commit');
+		log('Panel commit');
+		await command('focusLogWindow');
+		const history = await frameFor('#fSearch');
+		await history.locator('.commit-row').first().waitFor();
+		log('Log rows ' + (await history.locator('.commit-row').count()));
+		await page.screenshot({ path: path.join(root, 'screen.png') });
+		const capture = async (name) => {
+			await vscode.commands.executeCommand('notifications.clearAll');
+			await wait(300);
+			await page.screenshot({ path: path.join(root, name + '.png') });
+		};
+		const quick = async (value = '') => {
+			const box = page.locator('.quick-input-widget input:visible').first();
+			await box.waitFor();
+			if (value) {
+				await box.fill(value);
+			}
+			await wait(220);
+			await box.press('Enter');
+			await wait(280);
+		};
+		const interact = async (id, ...steps) => {
+			log('Start ' + id);
+			const pending = command(id);
+			for (const step of steps) {
+				if (typeof step === 'function') {
+					await step();
+				} else {
+					await quick(step);
+				}
+			}
+			await Promise.race([
+				pending,
+				wait(20000).then(() => {
+					throw new Error('Waiting for ' + id);
+				})
+			]);
+			log(id);
+		};
+		const button = (name) => () => page.getByRole('button', { name, exact: true }).last().click();
+		const file = path.join(repo, 'example.txt');
+		const uri = vscode.Uri.file(file);
+		const edit = async (text) => {
+			fs.writeFileSync(file, text);
+			await command('refresh');
+		};
+		await history.locator('#fSearch').fill('Initial');
+		await history.locator('#applyFilterBtn').click();
+		await until(async () => (await history.locator('.commit-row').count()) === 1, 'log filter');
+		await history.locator('#resetFilterBtn').click();
+		await history.locator('#tabConsole').click();
+		await history.locator('#consoleView').waitFor();
+		await history.locator('#tabLog').click();
+		await edit('one\ntwo\nthree\nlast\nextra\n');
+		for (const [name, theme] of Object.entries({
+			light: 'Default Light Modern',
+			contrast: 'Default High Contrast',
+			hcLight: 'Default High Contrast Light',
+			dark: 'Default Dark Modern'
+		})) {
+			await vscode.workspace
+				.getConfiguration('workbench')
+				.update('colorTheme', theme, vscode.ConfigurationTarget.Global);
+			await wait(500);
+			await capture(name);
+			const kind = await history.locator('body').getAttribute('data-vscode-theme-kind');
+			assert.equal(
+				kind,
+				{
+					dark: 'vscode-dark',
+					light: 'vscode-light',
+					contrast: 'vscode-high-contrast',
+					hcLight: 'vscode-high-contrast-light'
+				}[name]
+			);
+			log(name + ' ' + kind);
+			await until(
+				() =>
+					history
+						.locator('.commit-subject-text')
+						.first()
+						.evaluate((el) => el.getBoundingClientRect().width > 40),
+				'subject clipped'
+			);
+		}
+		const rollback = command('rollbackResource', { resourceUri: uri });
+		await page.locator('.monaco-dialog-box').getByText('Rollback', { exact: true }).click();
+		await rollback;
+		assert.equal(git('diff'), '');
+		log('Rollback');
+		await edit('one\ntwo\nthree\nlast\nextra\n');
+		const todoHead = git('rev-parse', 'HEAD');
+		await edit('one\ntwo\nthree\nlast\n// TODO: test\n');
+		const gate = command('commit');
+		await quick('Gate check');
+		const dialog = page.locator('.monaco-dialog-box');
+		await dialog
+			.getByText(/Check TODO found/)
+			.first()
+			.waitFor();
+		await page.keyboard.press('Escape');
+		await gate;
+		assert.equal(git('rev-parse', 'HEAD'), todoHead);
+		log('TODO gate cancelled');
+		const diagnostic = vscode.languages.createDiagnosticCollection('e2e');
+		diagnostic.set(uri, [
+			new vscode.Diagnostic(new vscode.Range(0, 0, 0, 1), 'Example issue', vscode.DiagnosticSeverity.Error)
+		]);
+		const blocked = command('commit');
+		await quick('Review issue');
+		await dialog
+			.getByText(/Code Analysis found/)
+			.first()
+			.waitFor();
+		await page.keyboard.press('Escape');
+		await blocked;
+		diagnostic.dispose();
+		assert.equal(git('rev-parse', 'HEAD'), todoHead);
+		log('Diagnostics gate cancelled');
+		const selector = { language: 'plaintext', scheme: 'file' };
+		const first = new vscode.Position(0, 0);
+		const format = vscode.languages.registerDocumentFormattingEditProvider(selector, {
+			provideDocumentFormattingEdits: () => [vscode.TextEdit.insert(first, 'formatted ')]
+		});
+		const organize = vscode.languages.registerCodeActionsProvider(
+			selector,
+			{
+				provideCodeActions: (doc) => {
+					const action = new vscode.CodeAction('Organize', vscode.CodeActionKind.SourceOrganizeImports);
+					action.edit = new vscode.WorkspaceEdit();
+					action.edit.insert(doc.uri, first, 'organized ');
+					return [action];
+				}
+			},
+			{ providedCodeActionKinds: [vscode.CodeActionKind.SourceOrganizeImports] }
+		);
+		const config = vscode.workspace.getConfiguration('commitPro.qualityGates');
+		await config.update('reformatCode', true, vscode.ConfigurationTarget.Global);
+		await config.update('optimizeImports', true, vscode.ConfigurationTarget.Global);
+		const formatAttempt = command('commit');
+		await quick('Format');
+		await dialog
+			.getByText(/Check TODO found/)
+			.first()
+			.waitFor();
+		await page.keyboard.press('Escape');
+		await formatAttempt;
+		assert(fs.readFileSync(file, 'utf8').startsWith('organized formatted '));
+		format.dispose();
+		organize.dispose();
+		await config.update('reformatCode', false, vscode.ConfigurationTarget.Global);
+		await config.update('optimizeImports', false, vscode.ConfigurationTarget.Global);
+		log('Formatting and organize imports');
+		await edit('one\ntwo\nthree\nlast\nextra\n');
+		await interact('newChangelist', 'Feature', 'Description');
+		await vscode.window.showTextDocument(uri);
+		await interact('moveToChangelist', 'Feature');
+		await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+		await interact('setActiveChangelist', 'Changes');
+		await interact('deleteChangelist', 'Feature');
+		await interact('manageDirectoryMappings', 'Toggle Synchronous');
+		await interact('manageDirectoryMappings', 'Toggle Synchronous');
+		await interact('manageRemotes', 'Add New', 'mirror', path.join(root, 'origin.git'));
+		assert(git('remote').includes('mirror'));
+		await interact('manageRemotes', 'mirror', button('Remove'));
+		assert(!git('remote').includes('mirror'));
+		await interact('stashChanges', 'stash demo');
+		assert(git('stash', 'list').includes('stash demo'));
+		await interact('unstashChanges', '');
+		assert(fs.readFileSync(file, 'utf8').includes('extra'));
+		await interact('shelveChanges', 'shelf demo', '');
+		assert(!fs.readFileSync(file, 'utf8').includes('extra'));
+		await wait(550);
+		await interact('unshelveChanges', '');
+		assert(fs.readFileSync(file, 'utf8').includes('extra'));
+		await command('unstageResource', { resourceUri: uri });
+		await command('stageResource', { resourceUri: uri });
+		assert(git('diff', '--cached').includes('+extra'));
+		await command('unstageResource', { resourceUri: uri });
+		assert.equal(git('diff', '--cached'), '');
+		await interact('commit', 'Commit via palette');
+		assert.equal(git('log', '-1', '--format=%s'), 'Commit via palette');
+		await interact('undoLastCommit', button('Undo Commit'));
+		assert.equal(git('log', '-1', '--format=%s'), 'Panel test');
+		await interact('commitAndPush', '');
+		assert.equal(git('rev-parse', 'HEAD'), git('rev-parse', 'origin/topic'));
+		await command('fetch');
+		await interact('updateProject', 'Merge incoming');
+		await interact('updateProject', 'Rebase the current');
+		fs.writeFileSync(path.join(repo, '.worktreeinclude'), 'local-only.txt');
+		fs.writeFileSync(path.join(repo, 'local-only.txt'), 'example');
+		await interact('createWorktree', '', 'side', path.join(root, 'work'), button('Stay Here'));
+		assert(fs.existsSync(path.join(root, 'work', 'example.txt')));
+		assert.equal(fs.readFileSync(path.join(root, 'work', 'local-only.txt'), 'utf8'), 'example');
+		fs.unlinkSync(path.join(root, 'work', 'local-only.txt'));
+		fs.unlinkSync(path.join(repo, '.worktreeinclude'));
+		fs.unlinkSync(path.join(repo, 'local-only.txt'));
+		const worktreePick = command('openWorktree');
+		await page.locator('.quick-input-widget').getByText('side', { exact: true }).first().click();
+		await worktreePick;
+		const other = await until(async () => {
+			for (const candidate of browser.contexts()[0].pages()) {
+				if (
+					candidate !== page &&
+					candidate.url().includes('workbench') &&
+					/work/i.test(await candidate.title())
+				) {
+					return candidate;
+				}
+			}
+		}, 'worktree window');
+		await other.close();
+		await page.bringToFront();
+		log('Opened worktree in second window');
+		await interact('deleteWorktree', '', button('Remove'));
+		assert(!fs.existsSync(path.join(root, 'work')));
+		await command('toggleStagingMode');
+		await edit('ONE\ntwo\nTHREE\nlast\nextra\n');
+		const editor = await vscode.window.showTextDocument(uri);
+		editor.selection = new vscode.Selection(0, 0, 0, 2);
+		await command('stageSelectedLines');
+		assert.equal(git('show', ':example.txt'), 'ONE\ntwo\nthree\nlast\nextra');
+		editor.selection = new vscode.Selection(2, 0, 2, 3);
+		await command('rollbackSelectedLines');
+		assert.equal(editor.document.lineAt(2).text, 'three');
+		await command('toggleAnnotateBlame');
+		await command('toggleAnnotateBlame');
+		await command('showSelectionHistory');
+		assert(
+			vscode.workspace.textDocuments.some(
+				(d) => d.uri.scheme === 'commitpro-history' && !d.isDirty && d.getText().includes('Initial')
+			)
+		);
+		await command('openFileDiff', uri);
+		await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+		await interact('commit', 'Partial change');
+		await command('toggleStagingMode');
+		await command('showFileHistory', uri);
+		await interact('showBranchesPopup', 'New Branch', 'ui-feature');
+		assert.equal(git('branch', '--show-current'), 'ui-feature');
+		await edit(fs.readFileSync(file, 'utf8') + 'signed\n');
+		await command('focusCommitWindow');
+		const signing = await frameFor('#commitMsg');
+		await signing.locator('summary').first().click();
+		await signing.locator('#optGpg').check();
+		await signing.locator('#optSignOff').check();
+		await signing.locator('#optAuthor').fill('Example User <author@example.invalid>');
+		await signing.locator('#commitMsg').fill('Signed change');
+		await signing.locator('#commitBtn').click();
+		await until(() => git('log', '-1', '--format=%s') === 'Signed change', 'signed commit');
+		assert(git('log', '-1', '--format=%B').includes('Signed-off-by:'));
+		assert.equal(git('log', '-1', '--format=%an'), 'Example User');
+		git('verify-commit', 'HEAD');
+		log('Verified GPG, sign-off and author');
+		await signing.locator('#optGpg').uncheck();
+		await signing.locator('#optAmend').check();
+		await signing.locator('#lastMsgBtn').click();
+		await until(
+			async () => (await signing.locator('#commitMsg').inputValue()).includes('Signed change'),
+			'last message'
+		);
+		await signing.locator('#commitMsg').fill('Amended');
+		await signing.locator('#commitBtn').click();
+		await until(() => git('log', '-1', '--format=%s') === 'Amended', 'amend');
+		await interact('push', 'Push (');
+		assert.equal(git('rev-parse', 'HEAD'), git('rev-parse', 'origin/ui-feature'));
+		const localFile = path.join(repo, 'local.txt');
+		fs.writeFileSync(localFile, 'private');
+		const ignore = command('addToGitignore', vscode.Uri.file(localFile));
+		await quick('Local Repository');
+		await quick();
+		await ignore;
+		assert.equal(git('check-ignore', 'local.txt'), 'local.txt');
+		log('Local exclusion');
+		await command('interactiveRebase', git('rev-parse', 'HEAD'));
+		const rebase = await frameFor('#startBtn');
+		await rebase.locator('[data-subject]').first().fill('Reworded');
+		await rebase.locator('#startBtn').click();
+		await until(() => rebase.isDetached(), 'rebase');
+		assert.equal(git('log', '-1', '--format=%s'), 'Reworded');
+		log('Interactive rebase');
+		git('switch', '-c', 'incoming');
+		fs.writeFileSync(file, 'incoming\n');
+		git('commit', '-am', 'incoming');
+		git('switch', 'topic');
+		fs.writeFileSync(file, 'local\n');
+		git('commit', '-am', 'local');
+		assert.throws(() => git('merge', 'incoming'));
+		await command('refresh');
+		await command('openThreeWayMerge', uri);
+		const merge = await frameFor('#centerEditor');
+		await merge.locator('#magicWandBtn').click();
+		await merge.locator('#simpleResolveBtn').click();
+		await merge.locator('[data-side="theirs"]').first().click();
+		await until(
+			async () => (await merge.locator('#centerEditor').inputValue()).includes('incoming'),
+			'resolve'
+		);
+		await merge.locator('#applyBtn').click();
+		await until(() => git('ls-files', '-u') === '', 'stage merge');
+		assert.equal(git('show', ':example.txt'), 'incoming');
+		await command('toggleStagingMode');
+		await interact('commit', 'merged');
+		assert(git('rev-parse', 'HEAD^2'));
+		await command('toggleStagingMode');
+		log('Merge');
+		await command('refresh');
+		await command('focusLogWindow');
+		const graph = await frameFor('#fSearch');
+		await graph.locator('#resetFilterBtn').click();
+		const row = graph.locator('.commit-row').filter({ hasText: 'merged' }).first();
+		await row.click({ button: 'right' });
+		await graph.locator('.ctx-item[data-act="tag"]').click();
+		await quick('ui-tag');
+		await quick('UI tag annotation');
+		await until(() => git('tag').includes('ui-tag'), 'tag');
+		log('Tag from graph');
+		await interact('showBranchesPopup', 'main', 'Checkout');
+		assert.equal(git('branch', '--show-current'), 'main');
+		const head = git('rev-parse', 'HEAD');
+		await command('undoLastCommit');
+		assert.equal(git('rev-parse', 'HEAD'), head);
+		log('Protected branch');
+		const nested = path.join(repo, 'second');
+		fs.mkdirSync(nested);
+		const init = command('initRepository');
+		const folder = page.locator('.quick-input-widget input:visible').first();
+		await folder.waitFor();
+		await folder.fill(nested + path.sep);
+		await wait(800);
+		assert((await folder.inputValue()).toLowerCase().includes('second'));
+		await folder.press('Enter');
+		await button('Create .gitignore')();
+		await init;
+		assert(fs.existsSync(path.join(nested, '.git')));
+		assert(fs.existsSync(path.join(nested, '.gitignore')));
+		log('Initialized nested repository');
+		git('-C', nested, 'config', 'user.email', 'ui@example.invalid');
+		git('-C', nested, 'config', 'user.name', 'UI Test');
+		git('-C', nested, 'add', '.gitignore');
+		git('-C', nested, 'commit', '-m', 'Second repository');
+		git('-C', nested, 'branch', '-M', 'main');
+		await command('refresh');
+		await interact('showBranchesPopup', 'New Branch', 'shared-test');
+		assert.equal(git('branch', '--show-current'), 'shared-test');
+		assert.equal(git('-C', nested, 'branch', '--show-current'), 'shared-test');
+		log('Synchronized two repositories');
+		const all = vscode.extensions.getExtension('HalilCeyhan.commit-pro').packageJSON.contributes.commands;
+		assert.deepEqual(
+			all.filter((c) => !invoked.has(c.command)),
+			[]
+		);
+		log('Exercised ' + all.length + ' palette commands');
+		log('PASS');
+	} catch (err) {
+		log(err.stack);
+		if (page) {
+			log(
+				page
+					.frames()
+					.map((f) => f.url().slice(0, 90))
+					.join('\n')
+			);
+			await page.screenshot({ path: path.join(root, 'failure.png') }).catch(() => {});
+		}
+		throw err;
+	}
+};

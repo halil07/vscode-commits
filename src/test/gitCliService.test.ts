@@ -46,10 +46,10 @@ describe('GitCliService — Low-Level Git CLI & Porcelain Parsers', () => {
 			'# branch.upstream origin/main',
 			'# branch.ab +3 -2',
 			'1 M. N... 100644 100644 100644 aaaa bbbb src/app.ts',
-			'2 R. N... 100644 100644 100644 aaaa bbbb R100 src/newName.ts\tsrc/oldName.ts',
+			'2 R. N... 100644 100644 100644 aaaa bbbb R100 src/newName.ts\0src/oldName.ts',
 			'u UU N... 100644 100644 100644 100644 aaaa bbbb cccc src/conflict.ts',
 			'? src/untracked.ts'
-		].join('\n');
+		].join('\0');
 
 		vi.spyOn(gitCli, 'execGit').mockResolvedValueOnce({
 			stdout: porcelainSample,
@@ -75,7 +75,7 @@ describe('GitCliService — Low-Level Git CLI & Porcelain Parsers', () => {
 
 	it('parses detached HEAD state in getRepositoryStatus', async () => {
 		vi.spyOn(gitCli, 'execGit').mockResolvedValueOnce({
-			stdout: '# branch.head (detached)\n',
+			stdout: '# branch.head (detached)\0',
 			stderr: '',
 			exitCode: 0
 		});
@@ -236,7 +236,7 @@ describe('GitCliService — Low-Level Git CLI & Porcelain Parsers', () => {
 		await gitCli.getCommitLog('/repo', { dateRange: '2026-01-01' });
 
 		spy.mockResolvedValueOnce({
-			stdout: 'M\tsrc/a.ts\nR100\tsrc/old.ts\tsrc/new.ts\n',
+			stdout: 'M\0src/a.ts\0R100\0src/old.ts\0src/new.ts\0',
 			stderr: '',
 			exitCode: 0
 		});

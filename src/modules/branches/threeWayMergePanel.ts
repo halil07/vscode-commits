@@ -48,9 +48,9 @@ export class ThreeWayMergePanel {
 		const relPath = path.relative(repo.rootPath, targetUri.fsPath).replace(/\\/g, '/');
 		const stages = await this.gitCli.getConflictStages(repo.rootPath, relPath);
 
-		const baseContent = stages.baseContent || stages.workingCopyContent;
-		const yoursContent = stages.yoursContent || stages.workingCopyContent;
-		const theirsContent = stages.theirsContent || stages.workingCopyContent;
+		const baseContent = stages.baseContent;
+		const yoursContent = stages.yoursContent;
+		const theirsContent = stages.theirsContent;
 
 		let regions = Diff3Engine.computeRegions(baseContent, yoursContent, theirsContent);
 
@@ -146,6 +146,7 @@ export class ThreeWayMergePanel {
 
 	private getHtml(webview: vscode.Webview, relPath: string): string {
 		const nonce = String(Date.now());
+		relPath = relPath.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 		return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -261,6 +262,18 @@ export class ThreeWayMergePanel {
 		padding: 2px 6px;
 		font-size: 11px;
 	}
+	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+	.toolbar-group, .header-bar { flex-wrap: wrap; }
+	.toolbar { max-height: 35vh; overflow: auto; flex-shrink: 0; }
+	button:disabled { opacity: .55; cursor: default; }
+	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+	body[class*="high-contrast"] :is(button, select, input, textarea, .pane, .branch-tag) {
+		border: 1px solid var(--vscode-contrastBorder, currentColor);
+	}
+	@media (max-width: 760px) {
+		th:nth-child(n+5), td:nth-child(n+5) { display: none; }
+		th, td { padding: 5px; }
+	}
 </style>
 </head>
 <body>
@@ -300,6 +313,16 @@ export class ThreeWayMergePanel {
 		const conflictCounter = document.getElementById('conflictCounter');
 
 		let isSyncingScroll = false;
+		const apply = document.getElementById('applyBtn');
+		apply.disabled = true;
+		centerEditor.addEventListener('input', () => {
+			apply.disabled = false;
+			conflictCounter.textContent = 'Manual result · Review the full file before applying';
+			for (const button of document.querySelectorAll('[data-side], #magicWandBtn, #simpleResolveBtn')) {
+				button.disabled = true;
+				button.title = 'Manual edits are active. Reopen the merge editor to reset them.';
+			}
+		});
 		function syncScroll(source, targets) {
 			source.addEventListener('scroll', () => {
 				if (isSyncingScroll) return;
@@ -386,6 +409,8 @@ export class ThreeWayMergePanel {
 				});
 			});
 
+			apply.disabled = unresolvedConflicts > 0 || pendingNonConflicting > 0;
+			apply.title = apply.disabled ? 'Resolve pending changes or edit the result first' : '';
 			conflictCounter.textContent =
 				'Unresolved Conflicts: ' + unresolvedConflicts +
 				' | Non-Conflicting Deltas: ' + pendingNonConflicting;

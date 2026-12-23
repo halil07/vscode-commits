@@ -1,3 +1,4 @@
+import { JSDOM } from 'jsdom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as vscode from 'vscode';
 import * as fs from 'fs/promises';
@@ -192,9 +193,14 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 		vi.spyOn(protectedGuard, 'canRewriteHistory').mockReturnValueOnce(false);
 		expect(await commitWorkflow.executeCommit('/repo', { ...baseOpts, amend: true }, ['src/a.ts'])).toBe(false);
 
-		// Index staging mode fallback
+		// Clearing every checkbox must never fall back to the active list.
+		changelistStore.getActiveChangelist('/repo').files.push('other.ts');
+		expect(await commitWorkflow.executeCommit('/repo', baseOpts, [])).toBe(false);
+		expect(gitCli.commit).not.toHaveBeenCalled();
+
+		// Index mode commits exactly what Git has staged.
 		vi.spyOn(scmProvider, 'getStagingMode').mockReturnValueOnce('index');
-		vi.spyOn(scmProvider, 'getLatestChanges').mockReturnValueOnce([
+		const changes = [
 			{
 				repoRoot: '/repo',
 				relativePath: 'src/staged.ts',
@@ -206,8 +212,15 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 				isStaged: true,
 				isModifiedInWorkTree: false
 			}
-		]);
+		] as const;
+		vi.spyOn(scmProvider, 'getLatestChanges').mockReturnValue([...changes]);
+		vi.spyOn(gitCli, 'getRepositoryStatus').mockResolvedValue({
+			branch: 'feature/test', ahead: 0, behind: 0, isDetached: false, changes: [...changes]
+		});
 		expect(await commitWorkflow.executeCommit('/repo', baseOpts)).toBe(true);
+		expect(gitCli.commit).toHaveBeenCalledWith('/repo', baseOpts);
+		vi.mocked(scmProvider.getStagingMode).mockReturnValueOnce('index');
+		expect(await commitWorkflow.executeCommit('/repo', baseOpts, [])).toBe(false);
 
 		// Commit with pushAfterCommit
 		const ok = await commitWorkflow.executeCommit('/repo', { ...baseOpts, pushAfterCommit: true }, ['src/a.ts']);
@@ -257,13 +270,82 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 		msgEmitter.fire({ type: 'loadLastMessage' });
 		msgEmitter.fire({
 			type: 'commit',
-			message: 'feat: from webview',
+			message: 'feat: from webview', repoRoot: '/repo', stagingMode: 'changelist',
 			selectedFiles: ['src/a.ts'],
 			amend: false
 		});
 
 		await new Promise(r => setTimeout(r, 20));
-		expect(postMessage).toHaveBeenCalled();
+		expect(postMessage).toHaveBeenCalledWith({ type: 'commitSucceeded', repoRoot: '/repo' });
 		commitToolView.dispose();
+	});
+
+	it('preserves choices and drafts, renders literal paths and prevents duplicate submits', () => {
+		const view = { webview: { postMessage: vi.fn(), onDidReceiveMessage: vi.fn() } } as unknown as vscode.WebviewView;
+		commitToolView.resolveWebviewView(view);
+		const api = { postMessage: vi.fn(), setState: vi.fn(), getState: vi.fn() };
+		const dom = new JSDOM(view.webview.html, {
+			runScripts: 'dangerously',
+			beforeParse(window) { Object.assign(window, { acquireVsCodeApi: () => api }); }
+		});
+		const win = dom.window;
+		const input = (id: string) => win.document.getElementById(id) as HTMLInputElement;
+		const send = (data: unknown) => win.dispatchEvent(new win.MessageEvent('message', { data }));
+		const file = 'şube <b>test</b> "x"';
+		const state = {
+			type: 'state', repoRoot: '/repo', repoName: 'repo', branch: 'test', stagingMode: 'changelist',
+			changelists: [{ id: 'a', name: 'Changes', isActive: true, files: [file] }],
+			untracked: ['new'], qualityGates: { analyzeCode: true }, staged: ['part.ts']
+		};
+		send(state);
+		expect(win.document.querySelector('.file-name')?.textContent).toBe(file);
+		expect(input('allFiles').indeterminate).toBe(true);
+		input('commitMsg').value = 'draft';
+		input('commitMsg').dispatchEvent(new win.Event('input'));
+		input('gateAnalyze').click();
+		input('allFiles').click();
+		input('allFiles').click();
+		send(state);
+		expect(input('gateAnalyze').checked).toBe(false);
+		expect(input('commitBtn').disabled).toBe(true);
+		input('allFiles').click();
+		input('commitBtn').click();
+		input('commitPushBtn').click();
+		expect(api.postMessage).toHaveBeenCalledTimes(2); // ready + commit
+		expect(api.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ selectedFiles: [file, 'new'] }));
+		send({ type: 'commitFailed' });
+		expect(input('commitBtn').disabled).toBe(false);
+		send({ ...state, repoRoot: '/other' });
+		expect(input('commitMsg').value).toBe('');
+		send({ ...state, stagingMode: 'index' });
+		expect(input('commitMsg').value).toBe('draft');
+		expect(input('allFiles').disabled).toBe(true);
+		input('commitMsg').dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+		expect(api.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ selectedFiles: ['part.ts'] }));
+		send({ type: 'commitSucceeded', repoRoot: '/repo' });
+		expect(input('commitMsg').value).toBe('');
+		dom.window.close();
+	});
+
+	it('stops if the index changes during checks and distinguishes a push error from a failed commit', async () => {
+		const options = {
+			message: 'fix', amend: false, signOff: false, gpgSign: false, runGitHooks: true,
+			optimizeImports: false, reformatCode: false, analyzeCode: false, checkTodo: false
+		};
+		const commit = vi.spyOn(gitCli, 'commit').mockResolvedValue('ok');
+		vi.spyOn(scmProvider, 'getStagingMode').mockReturnValueOnce('index');
+		vi.spyOn(scmProvider, 'getLatestChanges').mockReturnValue([{
+			repoRoot: '/repo', relativePath: 'a', uri: vscode.Uri.file('/repo/a'), indexStatus: 'M',
+			workTreeStatus: 'M', isConflicted: false, isUntracked: false, isStaged: true, isModifiedInWorkTree: true
+		}]);
+		vi.spyOn(gitCli, 'getRepositoryStatus').mockResolvedValue({
+			branch: 'test', ahead: 0, behind: 0, isDetached: false, changes: []
+		});
+		expect(await commitWorkflow.executeCommit('/repo', options, ['a'])).toBe(false);
+		expect(commit).not.toHaveBeenCalled();
+		vi.spyOn(protectedGuard, 'pushInteractive').mockRejectedValue(new Error('offline'));
+		expect(await commitWorkflow.executeCommit('/repo', { ...options, pushAfterCommit: true }, ['a'])).toBe(true);
+		expect(commit).toHaveBeenCalledTimes(1);
+		expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('offline'));
 	});
 });

@@ -129,6 +129,9 @@ export class WorktreeProvider implements vscode.TreeDataProvider<WorktreeTreeIte
 		}
 
 		for (const relFile of candidates) {
+			if (path.isAbsolute(relFile) || relFile.split(/[\\/]/).includes('..')) {
+				continue;
+			}
 			const srcFull = path.join(sourceRepoRoot, relFile);
 			const destFull = path.join(targetWorktreePath, relFile);
 			try {
@@ -145,10 +148,26 @@ export class WorktreeProvider implements vscode.TreeDataProvider<WorktreeTreeIte
 	}
 
 	public async openWorktree(item?: WorktreeTreeItem): Promise<void> {
-		if (!item) {
-			return;
+		let target = item?.info;
+		if (!target) {
+			const repo = this.repoManager.getActiveRepository();
+			if (!repo) {
+				return;
+			}
+			const others = (await this.gitCli.listWorktrees(repo.rootPath))
+				.filter(w => path.relative(repo.rootPath, w.worktreePath) !== '');
+			if (!others.length) {
+				vscode.window.showInformationMessage('No other worktrees. Create a Git worktree first.');
+				return;
+			}
+			target = (await vscode.window.showQuickPick(
+				others.map(w => ({ label: w.branch, description: w.worktreePath, worktree: w })),
+				{ placeHolder: 'Open worktree in a new window' }
+			))?.worktree;
 		}
-		await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(item.info.worktreePath), true);
+		if (target) {
+			await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(target.worktreePath), true);
+		}
 	}
 
 	public async deleteWorktreeInteractive(item?: WorktreeTreeItem): Promise<void> {
@@ -172,7 +191,10 @@ export class WorktreeProvider implements vscode.TreeDataProvider<WorktreeTreeIte
 			target = pick?.wt;
 		}
 
-		if (!target || target.isMain) {
+		if (!target) {
+			return;
+		}
+		if (target.isMain) {
 			vscode.window.showWarningMessage('Cannot remove the main repository worktree.');
 			return;
 		}

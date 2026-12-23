@@ -45,31 +45,54 @@ export class CommitWorkflowService {
 			}
 		}
 
-		let filesToCommit = selectedFiles;
-		if (!filesToCommit || filesToCommit.length === 0) {
-			const mode = this.scmProvider.getStagingMode();
-			if (mode === 'changelist') {
-				const activeList = this.changelistStore.getActiveChangelist(repoRoot);
-				filesToCommit = [...activeList.files];
-			} else {
-				const changes = this.scmProvider.getLatestChanges(repoRoot);
-				const staged = changes.filter(c => c.isStaged).map(c => c.relativePath);
-				filesToCommit = staged.length > 0 ? staged : changes.filter(c => !c.isUntracked).map(c => c.relativePath);
-			}
+		const indexMode = this.scmProvider.getStagingMode() === 'index';
+		const changes = this.scmProvider.getLatestChanges(repoRoot);
+		const staged = changes.filter(c => c.isStaged).map(c => c.relativePath);
+		if (indexMode && selectedFiles && (selectedFiles.length !== staged.length ||
+			staged.some(file => !selectedFiles.includes(file)))) {
+			vscode.window.showWarningMessage('Staged files changed. Refresh and review the index before committing.');
+			return false;
 		}
+		const filesToCommit = indexMode ? staged :
+			selectedFiles ?? [...this.changelistStore.getActiveChangelist(repoRoot).files];
 
 		if (filesToCommit.length === 0 && !options.amend) {
-			vscode.window.showWarningMessage('No modified files selected in the active Changelist / Index to commit.');
+			vscode.window.showWarningMessage('Select changes or stage files before committing.');
 			return false;
 		}
 
-		const gateCheck = await this.qualityGates.runPreCommitQualityGates(repoRoot, filesToCommit, options);
+		const gateCheck = await this.qualityGates.runPreCommitQualityGates(repoRoot, filesToCommit,
+			indexMode ? { ...options, reformatCode: false, optimizeImports: false } : options);
 		if (!gateCheck.proceed) {
 			return false;
 		}
 
 		try {
-			await this.gitCli.commit(repoRoot, options, filesToCommit);
+			if (indexMode) {
+				const status = await this.gitCli.getRepositoryStatus(repoRoot);
+				const current = new Set(status.changes.filter(c => c.isStaged).map(c => c.relativePath));
+				if (current.size !== staged.length || staged.some(file => !current.has(file))) {
+					await this.scmProvider.refreshRepository(repoRoot);
+					vscode.window.showWarningMessage('Staged files changed. Review the index and try again.');
+					return false;
+				}
+				// A pathspec would commit working tree contents, including unstaged hunks.
+				await this.gitCli.commit(repoRoot, options);
+			} else {
+				const paths = new Set(filesToCommit);
+				for (const change of changes) {
+					if (change.indexStatus === 'R' && change.originalRelativePath && paths.has(change.relativePath)) {
+						paths.add(change.originalRelativePath);
+					}
+				}
+				await this.gitCli.commit(repoRoot, options, [...paths]);
+			}
+		} catch (err) {
+			vscode.window.showErrorMessage(`Commit failed: ${err instanceof Error ? err.message : String(err)}`);
+			return false;
+		}
+
+		try {
 			this.recordCommitMessage(options.message.trim());
 			this.scmProvider.setInputBoxValue(repoRoot, '');
 			await this.scmProvider.refreshRepository(repoRoot);
@@ -84,8 +107,8 @@ export class CommitWorkflowService {
 			return true;
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
-			vscode.window.showErrorMessage(`Commit failed: ${msg}`);
-			return false;
+			vscode.window.showWarningMessage(`Commit created, but a follow-up step failed: ${msg}`);
+			return true;
 		}
 	}
 

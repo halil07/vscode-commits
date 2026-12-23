@@ -38,6 +38,33 @@
           "name": "Commits",
           "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
         }
+      ],
+      "scm": [
+        {
+          "type": "webview",
+          "id": "commitPro.commitToolView",
+          "name": "CommitPro",
+          "visibility": "collapsed",
+          "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+        },
+        {
+          "id": "commitPro.shelfView",
+          "name": "Shelf & Stashes",
+          "visibility": "collapsed",
+          "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+        },
+        {
+          "id": "commitPro.worktreeView",
+          "name": "Git Worktrees",
+          "visibility": "collapsed",
+          "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+        },
+        {
+          "id": "commitPro.repositoryView",
+          "name": "Repositories & Submodules",
+          "visibility": "collapsed",
+          "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+        }
       ]
     },
     "commands": [
@@ -118,6 +145,127 @@
         "title": "New Git Worktree...",
         "category": "CommitPro",
         "icon": "$(EmptyWindow)"
+      },
+      {
+        "command": "commitPro.focusCommitWindow",
+        "title": "Open Commit Tool",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.commit",
+        "title": "Commit Active Changelist or Index…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.commitAndPush",
+        "title": "Commit Active Changelist or Index and Push…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.initRepository",
+        "title": "Initialize Git Repository…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.manageDirectoryMappings",
+        "title": "Manage Directory Mappings…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.manageRemotes",
+        "title": "Manage Remotes…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.addToGitignore",
+        "title": "Ignore File…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.newChangelist",
+        "title": "New Changelist…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.setActiveChangelist",
+        "title": "Switch Changelist…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.deleteChangelist",
+        "title": "Delete Changelist…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.moveToChangelist",
+        "title": "Move File to Changelist…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.toggleStagingMode",
+        "title": "Switch Between Changelists and Git Index",
+        "category": "CommitPro",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "commitPro.stageResource",
+        "title": "Stage File",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.unstageResource",
+        "title": "Unstage File",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.rollbackResource",
+        "title": "Roll Back File…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.rollbackSelectedLines",
+        "title": "Roll Back Selected Lines…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.stageSelectedLines",
+        "title": "Stage Selected Lines",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.openFileDiff",
+        "title": "Show Working Tree Diff",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.shelveChanges",
+        "title": "Shelve Changes…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.unshelveChanges",
+        "title": "Unshelve Changes…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.stashChanges",
+        "title": "Stash Changes…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.unstashChanges",
+        "title": "Apply Stash…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.openWorktree",
+        "title": "Open Worktree…",
+        "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.deleteWorktree",
+        "title": "Remove Worktree…",
+        "category": "CommitPro"
       }
     ],
     "menus": {
@@ -155,6 +303,29 @@
           "command": "commitPro.refresh",
           "when": "view == commitPro.logView",
           "group": "navigation"
+        },
+        {
+          "command": "commitPro.toggleStagingMode",
+          "when": "view == commitPro.commitToolView",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "commitPro.openWorktree",
+          "when": "view == commitPro.worktreeView && viewItem == worktreeItem"
+        },
+        {
+          "command": "commitPro.deleteWorktree",
+          "when": "view == commitPro.worktreeView && viewItem == worktreeItem"
+        },
+        {
+          "command": "commitPro.unshelveChanges",
+          "when": "view == commitPro.shelfView && viewItem == shelfEntry"
+        },
+        {
+          "command": "commitPro.unstashChanges",
+          "when": "view == commitPro.shelfView && viewItem == stashEntry"
         }
       ]
     },
@@ -175,6 +346,18 @@
         "command": "commitPro.push",
         "key": "ctrl+shift+k",
         "mac": "cmd+shift+k",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      {
+        "command": "commitPro.focusCommitWindow",
+        "key": "alt+0",
+        "mac": "cmd+0",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      {
+        "command": "commitPro.commitAndPush",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
         "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
       }
     ],
@@ -211,6 +394,35 @@
             "type": "number",
             "default": 20,
             "description": "Interval in minutes to silently run 'git fetch' in the background (0 to disable)."
+          },
+          "commitPro.stagingMode": {
+            "type": "string",
+            "enum": [
+              "changelist",
+              "index"
+            ],
+            "default": "changelist",
+            "description": "Commit selected working files or the Git staging index."
+          },
+          "commitPro.qualityGates.reformatCode": {
+            "type": "boolean",
+            "default": false,
+            "description": "Format selected working files in changelist mode."
+          },
+          "commitPro.qualityGates.optimizeImports": {
+            "type": "boolean",
+            "default": false,
+            "description": "Organize imports in changelist mode."
+          },
+          "commitPro.qualityGates.analyzeCode": {
+            "type": "boolean",
+            "default": true,
+            "description": "Check editor diagnostics before committing."
+          },
+          "commitPro.qualityGates.checkTodo": {
+            "type": "boolean",
+            "default": true,
+            "description": "Review TODO and FIXME markers before committing."
           }
         }
       }
@@ -224,7 +436,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "package": "vsce package --no-dependencies --allow-missing-repository"
+    "package": "vsce package --no-dependencies --allow-missing-repository",
+    "test:e2e": "tsc -p ./ && node e2e/run.mjs"
   },
   "pnpm": {
     "ignoredBuiltDependencies": [
@@ -234,11 +447,14 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^5.10.0",
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/vscode": "1.100.0",
     "@vitest/coverage-v8": "^5.1.0",
     "@vscode/vsce": "^4.1.0",
     "eslint": "^10.14.0",
+    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.2",
     "vitest": "^5.1.0"

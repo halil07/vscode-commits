@@ -72,6 +72,18 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 			return;
 		}
 
+		if (strategyPick.id === 'reset') {
+			const scope = this.repoManager.isSynchronousBranchControlEnabled() ? 'all configured repositories' : repo.name;
+			const confirm = await vscode.window.showWarningMessage(
+				`Reset ${scope} to upstream? This discards tracked local changes and unpushed commits.`,
+				{ modal: true }, 'Reset to Upstream'
+			);
+			if (confirm !== 'Reset to Upstream') {
+				return;
+			}
+		}
+
+		let failed = false;
 		await this.repoManager.executeAcrossTargetRepositories(
 			repo.rootPath,
 			`Update Project (${strategyPick.id})`,
@@ -79,6 +91,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 				const res = await this.gitCli.updateProject(rootPath, strategyPick.id);
 				await this.scmProvider.refreshRepository(rootPath);
 				if (res.exitCode !== 0) {
+					failed = true;
 					const conflicts = this.scmProvider.getLatestChanges(rootPath).filter(c => c.isConflicted);
 					if (conflicts.length > 0) {
 						const resolveChoice = await vscode.window.showWarningMessage(
@@ -89,10 +102,15 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 						if (resolveChoice === 'Open 3-Pane Resolver') {
 							await vscode.commands.executeCommand('commitPro.openThreeWayMerge', conflicts[0].uri);
 						}
+					} else {
+						vscode.window.showErrorMessage(`Update failed in ${rootPath}: ${res.stderr.trim() || res.stdout.trim()}`);
 					}
 				}
 			}
 		);
+		if (failed) {
+			return;
+		}
 
 		vscode.window.showInformationMessage(`Updated project using '${strategyPick.id}' strategy.`);
 	}

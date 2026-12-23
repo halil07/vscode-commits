@@ -41,7 +41,8 @@ export class PartialChunkService {
 		const headLines = headContent.split(/\r?\n/);
 		const selection = editor.selection;
 		const startLine = selection.start.line;
-		const endLine = selection.end.line;
+		const endLine = selection.end.line > startLine && selection.end.character === 0
+			? selection.end.line - 1 : selection.end.line;
 
 		const replacementSlice = headLines.slice(startLine, Math.min(endLine + 1, headLines.length));
 		const rangeToReplace = new vscode.Range(
@@ -76,7 +77,8 @@ export class PartialChunkService {
 		const workingLines = doc.getText().split(/\r?\n/);
 
 		const startLine = editor.selection.start.line;
-		const endLine = editor.selection.end.line;
+		const end = editor.selection.end;
+		const endLine = end.line > startLine && end.character === 0 ? end.line - 1 : end.line;
 
 		const oldSlice = indexLines.slice(startLine, Math.min(endLine + 1, indexLines.length));
 		const newSlice = workingLines.slice(startLine, endLine + 1);

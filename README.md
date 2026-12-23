@@ -1,45 +1,82 @@
-# CommitPro for VS Code
+# CommitPro · VS Code için Git araçları
 
-A Clean Code Visual Studio Code extension providing enterprise-grade Git version control workflows: Dynamic Changelists, Non-Modal Commit Tool Window with Pre-Commit Quality Gates, 3-Pane Conflict Resolver with Magic Wand, Swimlane DAG Git Log, Visual Interactive Rebase Console, Patch Shelf, Git Worktrees, Multi-Root Synchronization, and Age-Colored Git Blame.
+Bir dosyadaki değişikliklerin yalnızca bir bölümünü göndermek, iki ayrı işi birbirine karıştırmadan saklamak veya bir satırın neden değiştiğini görmek için CommitPro’yu kullanabilirsiniz.
 
-## Features & Architecture
+## İlk kullanım
 
-### 1. Repository, Multi-Root, Submodule, Ignore & Worktree Management (`src/modules/repository/`)
-- **Multi-Root Discovery & Directory Mappings**: Recursively discovers `.git` roots across workspace folders and supports explicit `commitPro.directoryMappings`.
-- **Synchronous Multi-Root Branch Control**: `commitPro.synchronousBranchControl` (*Execute branch operations on all roots*) executes branch checkouts, branch creation, and project updates across all registered repositories simultaneously.
-- **Submodule Inspector**: Automatically detects Git submodules (`git submodule status`) and highlights detached `HEAD` states.
-- **3-Tier `.gitignore` & `.git/info/exclude` + Safe Untracking**: Adds ignore rules to Root `.gitignore`, Directory-level `.gitignore`, or local `.git/info/exclude` while safely untracking already-committed files via `git rm --cached` without deleting the working copy.
-- **Git Worktree Manager**: Dedicated `Git Worktrees` manager (`commitPro.createWorktree`) to create, switch, and remove isolated worktrees with automatic `.worktreeinclude` (e.g. `.env.local`) file copying.
+Bilgisayarınızda Git kurulu olmalı. VS Code’da bir Git projesinin klasörünü açın. Elinizde bir `.vsix` dosyası varsa **Extensions → … → Install from VSIX…** ile yükleyin.
 
-### 2. Dynamic Changelists, SCM & Partial Chunk Operations (`src/modules/changelist/`)
-- **Dynamic Changelists**: Create unlimited named Changelists alongside the default `Changes` list, set an **Active Changelist** that automatically receives new edits, and move files between Changelists.
-- **Dual Mode Toggle**: Switch on the fly between `"changelist"` mode and native Git `"index"` staging mode (`commitPro.stagingMode`).
-- **QuickDiff & Line/Chunk Operations**: Live editor gutter diff decorations via `QuickDiffProvider` (`commitpro-orig:`), **Rollback Selected Lines**, and **Stage Selected Lines / Hunk** (`git apply --cached --unidiff-zero`).
+1. **Alt+0** ile **Source Control → CommitPro** panelini açın. Başlıkta doğru depo ve dalın göründüğünü kontrol edin.
+2. Değişiklikleri incelemek için bir dosya adına tıklayın. Commit’e girecek dosyaları işaretleyin. Yeni dosyalar başlangıçta seçili değildir.
+3. İlk satıra kısa bir özet yazın. Sayaç ilk satırı ölçer. 72 karakter bir öneridir. İsterseniz alt satırlara açıklama ekleyin.
+4. **Commit** ile yerel kayıt oluşturun. Uzak depoya da göndermek için **Commit & Push…** düğmesini kullanın ve gönderim seçeneğini kontrol edin. Push ekranını iptal ederseniz yerel commit kalır.
 
-### 3. Non-Modal Commit Tool Window (`Alt+0`) & Pre-Commit Quality Gates (`src/modules/commit/`)
-- **Commit Tool Window**: Non-modal commit workflow featuring Changelist selection, per-file checkboxes, 72-character commit message counter, commit history recall, **Amend**, **Sign-off (`--signoff`)**, **GPG Sign (`-S`)**, **Author override**, **Commit**, and **Commit and Push… (`Ctrl+Alt+K`)**.
-- **Pre-Commit Quality Gates**:
-  - **Reformat Code**: Runs VS Code's document formatter on modified files.
-  - **Optimize Imports**: Runs `source.organizeImports` code actions on modified files.
-  - **Analyze Code**: Inspects LSP diagnostics for errors before allowing commit.
-  - **Check TODO/FIXME**: Scans modified files for `TODO` / `FIXME` markers and asks for confirmation.
+Panel dar gelirse üst kenarını yukarı sürükleyin. Tüm komutlara **Ctrl+Shift+P** (macOS’ta **Cmd+Shift+P**) ile açılan komut paletine `CommitPro` yazarak ulaşabilirsiniz.
 
-### 4. Branches Popup, 3-Pane Conflict Resolver & Interactive Rebase (`src/modules/branches/`)
-- **VCS Branch Status Bar Widget & Popup**: Shows active branch, incoming (`↓`) and outgoing (`↑`) commit counts, and opens a hierarchical popup with Top Actions, Recent Branches, Local Branches, Remote Branches, and per-branch submenu (*Checkout*, *Checkout and Update*, *Compare with Current*, *Show Diff with Working Tree*, *Rebase Current onto Selected*, *Merge into Current*, *Rename*, *Delete*).
-- **3-Pane Visual Conflict Resolver**: Full-screen 3-pane merge editor (`Left: Yours`, `Center: Editable Result initialized from Base`, `Right: Theirs`) with synchronized scrolling, **✨ Magic Wand (Apply All Non-Conflicting Changes)** powered by `Diff3Engine`, **Resolve Simple Conflicts**, and per-region `>>` / `<<` / `✕` buttons.
-- **Visual Interactive Rebase Console**: Graphical table for reordering commits and assigning `PICK`, `REWORD`, `EDIT`, `SQUASH`, `FIXUP`, or `DROP` actions, executed automatically via `GIT_SEQUENCE_EDITOR`.
+## Hangi değişiklikler commit edilir?
 
-### 5. Swimlane DAG Git Log (`Alt+9`), Git Blame, Protected Branches & Shelf (`src/modules/audit/`)
-- **Swimlane DAG Git Log & Console**: Bottom panel (`Alt+9` / `Cmd+9`) rendering a multi-lane SVG commit graph, ref badges (`HEAD`, local, remote, tags), filters (*Text/Regex*, *Branch/Range `b1..b2`*, *User*, *Date*, *Path*), Changed Files inspector, commit actions (*Cherry-Pick*, *Interactive Rebase Here*, *Reset Branch*, *Revert*, *New Tag*, *Push All up to Here*), and a live **Git Console** tab.
-- **Annotate with Git Blame & Selection History**: Age-colored inline blame annotations with commit hover cards, plus **Show History for Selection** (`git log -L <start>,<end>:<file>`).
-- **Protected Branches Shield & Update Project**: Blocks `--force` push and history rewriting on `main`, `master`, `release/*`, and provides **Update Project (`Ctrl+T`)** (*Merge*, *Rebase*, *Reset*) and **Push (`Ctrl+Shift+K`)** dialogs.
-- **Patch Shelf & Native Stash**: Stores `.patch` files and Base commit metadata in `.vscode/commit-pro/shelf/`, allowing unshelving onto dirty working trees with 3-way conflict resolution (`git apply --3way`).
+| Amacınız | Kullanacağınız mod | Nasıl çalışır? |
+| --- | --- | --- |
+| Seçtiğim dosyaların tamamını kaydetmek | **Changelist** | İşaretli dosyaların diskteki son hâlini kullanır. Aynı dosyanın henüz stage edilmemiş satırları da girer. |
+| Yalnızca hazırladığım satırları kaydetmek | **Git Index** | Git’in staging alanını kullanır. Dosya adına tıklayarak hazırlanan içeriği son commit ile karşılaştırabilirsiniz. |
 
-## Build & Debug
+Modu değiştirmek için CommitPro başlığındaki çift ok simgesini veya **Switch Between Changelists and Git Index** komutunu kullanın.
 
-```bash
-pnpm install
-pnpm run compile
-```
+**Örnek** — Aynı dosyada hem hata düzeltmeniz hem de tamamlanmamış bir denemeniz varsa Git Index moduna geçin. Düzelttiğiniz satırları seçin ve **Stage Selected Lines** komutunu çalıştırın. Paneldeki farkı inceleyip commit edin. Kalan satırlar dosyanızda kalır.
 
-Press `F5` in VS Code to launch **Run CommitPro Extension** in the Extension Development Host window.
+**İki ayrı iş için** panelde **+ List** ile yeni liste oluşturun. Bir dosyayı açıkken **Move File to Changelist…** ile taşıyın. Yeni takip edilen değişiklikler aktif listeye gelir. Özel listeyi silerseniz dosyaları varsayılan listeye döner.
+
+## Kısayollar
+
+| İşlem | Windows / Linux | macOS |
+| --- | --- | --- |
+| Commit panelini aç | Alt+0 | Cmd+0 |
+| Paneldeki seçimi commit et | Ctrl+Enter | Cmd+Enter |
+| Commit geçmişini aç | Alt+9 | Cmd+9 |
+| Aktif listeyi veya index’i commit et ve gönder | Ctrl+Alt+K | Cmd+Alt+K |
+| Push seçeneklerini aç | Ctrl+Shift+K | Cmd+Shift+K |
+| Projeyi güncelle | Ctrl+T | Cmd+T |
+
+**Ctrl+Enter** mesaj kutusunda çalışır. **Ctrl+Alt+K** komutu aktif listenin tamamını veya index’i kullanır. Yalnızca işaretlediğiniz dosyaları göndermek için paneldeki **Commit & Push…** düğmesini seçin. Kısayol çakışırsa **Keyboard Shortcuts** içinde `CommitPro` araması yapabilirsiniz.
+
+## Commit öncesi ve sonrası
+
+- **Commit options** bölümünde yazar bilgisi, Sign-off, GPG imzası ve Git hook seçeneklerini bulabilirsiniz. Sign-off mesaja bir satır ekler. GPG imzası için Git’in kullanabildiği bir imzalama anahtarı gerekir.
+- **Pre-commit checks** bölümünde biçimlendirme, import düzenleme, hata analizi ve TODO/FIXME taramasını seçebilirsiniz. Biçimlendirme ve import düzenleme, dil desteği varsa çalışma dosyalarını değiştirir. Index modunda bu iki işlem kapalıdır. Hata analizi ve TODO taraması çalışma dosyalarını inceler.
+- **Use last message** önceki mesajı kutuya getirir. **Amend** son commit’i değiştirir. Yalnızca mesajı düzeltmek için Changelist modunda tüm dosya seçimlerini kaldırın, Amend’i işaretleyin ve yeni mesajı yazın.
+- **Undo Last Commit** son commit’i geri alır, değişiklikleri staging alanında bırakır. Paylaşılmış geçmişi değiştirmeden bir commit’in etkisini geri almak için geçmişte **Revert Commit** kullanın.
+
+## Bir değişikliğin izini sürün
+
+**Alt+9 → Commits** görünümünde dal, mesaj, yazar, tarih veya dosya yolu ile arama yapın. Düzenli ifade için `.*` düğmesini açın. **Clear** filtreleri temizler. Bir satır seçtiğinizde sağ tarafta mesajı ve değişen dosyaları görürsünüz. Ayracı sürükleyerek alanı genişletebilirsiniz.
+
+- Satıra sağ tıklayarak etiket veya dal oluşturabilir, cherry-pick yapabilir ya da commit’in tüm farkını açabilirsiniz.
+- Editörde **Annotate with Git Blame** satırların yazarını gösterir. Aynı komutla kapatabilirsiniz. Belirli satırları seçip **Show History for Selection** ile geçmişlerini inceleyin.
+- **Console** sekmesi son Git komutlarını ve çıkış kodlarını gösterir. Bir hata bildirimi paylaşırken özel dosya yollarını, uzak depo adreslerini ve kişisel bilgileri gizleyin.
+
+## Dal değiştirme ve ekip çalışması
+
+Durum çubuğundaki dal adına tıklayın. **↓** alınacak, **↑** gönderilecek commit sayısını gösterir. **Fetch** uzak bilgileri yeniler. **Update Project** ile gelen değişiklikleri merge veya rebase kullanarak birleştirebilirsiniz. **Reset** yerel değişiklikleri ve gönderilmemiş commit’leri kaybettirebilir.
+
+Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içindeki eşzamanlı dal yönetimini kontrol edin. Açıkken bazı dal ve güncelleme işlemleri tüm kayıtlı depolara uygulanır. **Repositories & Submodules** bölümünden depoları, uzak bağlantıları ve alt modülleri inceleyebilirsiniz. Push varsayılan olarak `origin` kullanır.
+
+**Çakışma olduğunda** dosyayı açıp **Resolve Conflicts in 3-Pane Merge Editor…** komutunu çalıştırın. Sol tarafta yerel, sağ tarafta gelen sürüm, ortada kaydedilecek sonuç görünür. Önce **Magic Wand** ile çakışmayan değişiklikleri uygulayın. Sonra her bölge için bir tarafı veya ikisini seçin. Elle düzenlemelerinizi en son yapın. Sonucu inceleyip **Apply Changes & Mark Resolved** ile stage edin. Tüm çakışmalar çözüldüğünde merge commit’ini Git Index modunda tamamlayın.
+
+**Interactive Rebase** yakın geçmişteki doğrusal commit’leri sıralamak, mesaj değiştirmek veya birleştirmek içindir. En eski commit üsttedir. **Squash** önceki commit ile birleştirir, **Fixup** birleştirirken ikinci mesajı atar, **Drop** commit’i çıkarır. **Edit** işlemi duraklatır. Düzenlemeyi tamamladıktan sonra VS Code’un Git komutlarıyla rebase’e devam edin veya iptal edin.
+
+## Yarım kalan işi saklayın
+
+| Araç | Ne zaman kullanılır? |
+| --- | --- |
+| **Shelve Changes…** | Aktif listedeki takip edilen dosyaları yama olarak saklamak için. Yamalar `.vscode/commit-pro/shelf/` altında tutulur. Özel içerik varsa bu klasörü paylaşmayın. **Unshelve Changes…** ile geri uygulayın. |
+| **Stash Changes…** | Değişiklikleri Git stash’e almak için. **Apply Stash…** başarılı olursa ilgili kaydı stash listesinden kaldırır. |
+| **New Git Worktree…** | Başka bir dalı ayrı bir klasörde açmak için. `.env.local` ve `.worktreeinclude` dosyasında listelenen dosyalar yeni klasöre kopyalanabilir. |
+
+## Sık karşılaşılan durumlar
+
+- **Panel görünmüyor.** Git projesinin klasörünü açın, **Refresh Commits & Branches** çalıştırın ve **Alt+0** tuşlarına basın.
+- **Commit düğmesi kapalı.** Mesajı, seçim sayısını ve çözümlenmemiş çakışmaları kontrol edin. Index modunda önce dosya veya satırları stage edin.
+- **Gönderim başarısız.** **Alt+9** ile son commit’i kontrol edin. Yerelde görünüyorsa uzak bağlantıyı ve erişiminizi düzeltip yalnızca **Push** işlemini tekrarlayın.
+- **Bir işlem korumalı dalda engellendi.** Varsayılan koruma listesi `main`, `master` ve `release/*` dallarını içerir. Değişikliğiniz için yeni bir dal açabilirsiniz.
+
+VS Code ayarlarında `@ext:HalilCeyhan.commit-pro` aramasıyla varsayılan modu, kontrolleri, korumalı dalları ve otomatik fetch aralığını düzenleyebilirsiniz. Otomatik fetch’i kapatmak için aralığı `0` yapın.

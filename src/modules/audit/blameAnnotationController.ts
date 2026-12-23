@@ -9,16 +9,18 @@ import { RepositoryManager } from '../repository/repositoryManager';
  * with rich commit hover details, plus file and selection history views.
  */
 export class BlameAnnotationController implements vscode.Disposable {
+	private readonly history = new Map<string, string>();
+	private historyId = 0;
 	private readonly annotatedDocuments = new Set<string>();
 	private readonly decorationTypes: vscode.TextEditorDecorationType[];
 	private readonly disposables: vscode.Disposable[] = [];
 
 	private static readonly AGE_COLORS = [
-		{ bg: 'rgba(46, 160, 67, 0.20)', fg: '#7ee787' },
-		{ bg: 'rgba(56, 139, 253, 0.18)', fg: '#79c0ff' },
-		{ bg: 'rgba(139, 148, 158, 0.15)', fg: '#a5d6ff' },
-		{ bg: 'rgba(110, 118, 129, 0.12)', fg: '#8b949e' },
-		{ bg: 'rgba(110, 118, 129, 0.06)', fg: '#6e7681' }
+		{ bg: 'rgba(46, 160, 67, 0.20)' },
+		{ bg: 'rgba(56, 139, 253, 0.18)' },
+		{ bg: 'rgba(139, 148, 158, 0.15)' },
+		{ bg: 'rgba(110, 118, 129, 0.12)' },
+		{ bg: 'rgba(110, 118, 129, 0.06)' }
 	];
 
 	constructor(
@@ -31,13 +33,20 @@ export class BlameAnnotationController implements vscode.Disposable {
 				before: {
 					margin: '0 14px 0 0',
 					backgroundColor: tier.bg,
-					color: tier.fg,
+					color: new vscode.ThemeColor('editor.foreground'),
 					fontStyle: 'normal'
 				}
 			})
 		);
 
 		this.disposables.push(
+			vscode.workspace.registerTextDocumentContentProvider('commitpro-history', {
+				provideTextDocumentContent: uri => this.history.get(uri.toString()) ?? ''
+			}),
+			vscode.workspace.onDidCloseTextDocument(doc => {
+				this.history.delete(doc.uri.toString());
+				this.annotatedDocuments.delete(doc.uri.toString());
+			}),
 			vscode.window.onDidChangeActiveTextEditor(editor => {
 				if (editor && this.annotatedDocuments.has(editor.document.uri.toString())) {
 					void this.applyAnnotations(editor);
@@ -165,10 +174,13 @@ export class BlameAnnotationController implements vscode.Disposable {
 			return;
 		}
 
-		const doc = await vscode.workspace.openTextDocument({
-			content: `# Git History for Selection: ${relPath} (Lines ${startLine}..${endLine})\n\n${logOutput}`,
-			language: 'diff'
+		const uri = editor.document.uri.with({
+			scheme: 'commitpro-history',
+			path: editor.document.uri.path + ' (' + startLine + '-' + endLine + ').diff',
+			query: String(++this.historyId)
 		});
+		this.history.set(uri.toString(), '# ' + relPath + ' · ' + startLine + '–' + endLine + '\n\n' + logOutput);
+		const doc = await vscode.workspace.openTextDocument(uri);
 		await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preview: true });
 	}
 

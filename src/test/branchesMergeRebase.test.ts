@@ -280,6 +280,10 @@ describe('BranchWidgetService, ThreeWayMergePanel & InteractiveRebasePanel', () 
 				refs: []
 			}
 		]);
+		vi.spyOn(gitCli, 'getHeadCommitHash').mockResolvedValue('c2222222');
+		vi.spyOn(gitCli, 'getRepositoryStatus').mockResolvedValue({
+			branch: repoManager.getActiveRepository()!.currentBranch, ahead: 0, behind: 0, changes: [], isDetached: false
+		});
 		vi.spyOn(gitCli, 'execGit').mockResolvedValue({ stdout: 'rebased', stderr: '', exitCode: 0 });
 
 		// Without baseSha: QuickPick

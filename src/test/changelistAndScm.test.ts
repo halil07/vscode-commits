@@ -209,4 +209,28 @@ describe('ChangelistStore, CommitProScmProvider & PartialChunkService', () => {
 		});
 		expect(changelistStore.getActiveChangelist('/repo').name).toBe('Hotfix-List');
 	});
+
+	it('debounces independent repositories without dropping concurrent edits', async () => {
+		vi.useFakeTimers();
+		try {
+			const [repo] = repoManager.getRepositories();
+			const roots = [repo, { ...repo, rootPath: '/other', rootUri: vscode.Uri.file('/other') }];
+			vi.mocked(repoManager.getRepositories).mockReturnValue(roots);
+			const refresh = vi.spyOn(scmProvider, 'refreshRepository').mockResolvedValue(undefined);
+			const watchers = vi.mocked(vscode.workspace.createFileSystemWatcher);
+			watchers.mockClear();
+			await scmProvider.syncAllRepositories();
+			refresh.mockClear();
+			for (const { value } of watchers.mock.results) {
+				const handler = vi.mocked(value.onDidChange).mock.calls[0][0];
+				handler(vscode.Uri.file('/file'));
+				handler(vscode.Uri.file('/file'));
+			}
+			await vi.advanceTimersByTimeAsync(500);
+			expect(refresh.mock.calls).toEqual([['/repo'], ['/other']]);
+		} finally {
+			scmProvider.dispose();
+			vi.useRealTimers();
+		}
+	});
 });

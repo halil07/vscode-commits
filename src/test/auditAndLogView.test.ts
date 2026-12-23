@@ -412,7 +412,9 @@ describe('ProtectedBranchGuard, ShelfManager, BlameAnnotationController, GitLogV
 		vi.mocked(vscode.window.registerTreeDataProvider).mockClear();
 		await activate(mockContext);
 		expect(subscriptions.length).toBeGreaterThan(10);
-		expect(vscode.window.registerTreeDataProvider).not.toHaveBeenCalled();
+		expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledTimes(3);
+		expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith('commitPro.shelfView', expect.anything());
+		expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith('commitPro.worktreeView', expect.anything());
 
 		// First invoke resource commands with no activeTextEditor and no args (tests empty uris branches)
 		(vscode.window as { activeTextEditor: unknown }).activeTextEditor = undefined;

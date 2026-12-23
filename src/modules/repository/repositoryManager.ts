@@ -72,13 +72,14 @@ export class RepositoryManager implements vscode.TreeDataProvider<RepositoryTree
 		let bestMatch: GitRepositoryRoot | undefined;
 		for (const repo of this.repositories.values()) {
 			const normRoot = path.normalize(repo.rootPath);
-			if (fsPath === normRoot || fsPath.startsWith(normRoot + path.sep)) {
+			const relative = path.relative(normRoot, fsPath);
+			if (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) {
 				if (!bestMatch || normRoot.length > bestMatch.rootPath.length) {
 					bestMatch = repo;
 				}
 			}
 		}
-		return bestMatch ?? this.getRepositories()[0];
+		return bestMatch;
 	}
 
 	public async discoverRepositories(): Promise<void> {
@@ -98,17 +99,18 @@ export class RepositoryManager implements vscode.TreeDataProvider<RepositoryTree
 			await this.scanDirectoryForGitRoots(folder.uri.fsPath, 0, 2, discoveredPaths);
 		}
 
-		this.repositories.clear();
-		this.submodulesByRepo.clear();
+		// Keep the previous snapshot available while Git is still resolving the new roots.
+		const nextRoots = new Map<string, GitRepositoryRoot>();
+		const nextSubmodules = new Map<string, SubmoduleInfo[]>();
 
 		for (const rootPath of discoveredPaths) {
 			try {
 				const status = await this.gitCli.getRepositoryStatus(rootPath);
 				const submodules = await this.gitCli.getSubmodules(rootPath);
-				this.submodulesByRepo.set(rootPath, submodules);
+				nextSubmodules.set(rootPath, submodules);
 
 				const isExplicit = explicitMappings.some(m => path.normalize(m) === rootPath);
-				this.repositories.set(rootPath, {
+				nextRoots.set(rootPath, {
 					rootPath,
 					rootUri: vscode.Uri.file(rootPath),
 					name: path.basename(rootPath),
@@ -125,7 +127,12 @@ export class RepositoryManager implements vscode.TreeDataProvider<RepositoryTree
 			}
 		}
 
-		if (!this.activeRepoRoot && this.repositories.size > 0) {
+		this.repositories.clear();
+		this.submodulesByRepo.clear();
+		nextRoots.forEach((repo, key) => this.repositories.set(key, repo));
+		nextSubmodules.forEach((items, key) => this.submodulesByRepo.set(key, items));
+
+		if ((!this.activeRepoRoot || !this.repositories.has(this.activeRepoRoot)) && this.repositories.size > 0) {
 			this.activeRepoRoot = this.getRepositories()[0].rootPath;
 		} else if (this.repositories.size === 0) {
 			this.activeRepoRoot = undefined;

@@ -86,7 +86,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		gitLogView,
 		worktreeProvider,
 		vscode.workspace.registerTextDocumentContentProvider(COMMIT_PRO_ORIG_SCHEME, scmProvider),
-		vscode.window.registerWebviewViewProvider(GitLogViewProvider.viewType, gitLogView)
+		vscode.window.registerWebviewViewProvider(GitLogViewProvider.viewType, gitLogView),
+		vscode.window.registerWebviewViewProvider(CommitToolViewProvider.viewType, commitToolView),
+		vscode.window.registerTreeDataProvider('commitPro.repositoryView', repoManager),
+		vscode.window.registerTreeDataProvider('commitPro.shelfView', shelfManager),
+		vscode.window.registerTreeDataProvider('commitPro.worktreeView', worktreeProvider)
 	);
 
 	// Register All Commands
@@ -97,8 +101,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	register('commitPro.refresh', async () => {
 		await repoManager.discoverRepositories();
 		await scmProvider.syncAllRepositories();
-		shelfManager.refresh();
-		worktreeProvider.refresh();
 	});
 
 	register('commitPro.initRepository', () => repoManager.createGitRepositoryInteractive());

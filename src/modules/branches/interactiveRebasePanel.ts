@@ -58,7 +58,12 @@ export class InteractiveRebasePanel {
 		}
 
 		const targetIndex = commits.findIndex(c => c.hash === selectedBase || c.shortHash === selectedBase);
-		const sliceCount = targetIndex >= 0 ? targetIndex + 1 : Math.min(commits.length - 1, 8);
+		if (targetIndex < 0 || !commits[targetIndex].parents.length ||
+			commits.slice(0, targetIndex + 1).some(c => c.parents.length > 1)) {
+			vscode.window.showWarningMessage('Select a recent linear range on this branch, excluding the root commit.');
+			return;
+		}
+		const sliceCount = targetIndex + 1;
 		const rebaseCommits: InteractiveRebaseEntry[] = commits
 			.slice(0, sliceCount)
 			.reverse()
@@ -85,6 +90,14 @@ export class InteractiveRebasePanel {
 		panel.webview.onDidReceiveMessage(async msg => {
 			if (msg.type === 'startRebase') {
 				const entries = msg.entries as InteractiveRebaseEntry[];
+				const head = await this.gitCli.getHeadCommitHash(repo.rootPath);
+				const status = await this.gitCli.getRepositoryStatus(repo.rootPath);
+				if (head !== commits[0].hash || status.branch !== repo.currentBranch ||
+					!this.protectedGuard.canRewriteHistory(status.branch, 'Interactive Rebase')) {
+					vscode.window.showWarningMessage('Branch or HEAD changed. Reopen the rebase panel.');
+					panel.dispose();
+					return;
+				}
 				await this.executeAutomatedInteractiveRebase(repo.rootPath, parentRef, entries);
 				panel.dispose();
 			} else if (msg.type === 'cancel') {
@@ -100,23 +113,28 @@ export class InteractiveRebasePanel {
 	): Promise<void> {
 		const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'commit-pro-rebase-'));
 		try {
-			const todoLines = entries.map(e => `${e.action} ${e.shortHash} ${e.subject}`);
-			const todoFilePath = path.join(tmpDir, 'rebase-todo.txt').replace(/\\/g, '/');
-			await fs.writeFile(todoFilePath, todoLines.join('\n') + '\n', 'utf8');
-
-			const seqEditorScriptPath = path.join(tmpDir, 'seq-editor.js').replace(/\\/g, '/');
-			await fs.writeFile(
-				seqEditorScriptPath,
-				`const fs = require('fs');\nconst target = process.argv[2];\nconst content = fs.readFileSync('${todoFilePath}', 'utf8');\nfs.writeFileSync(target, content, 'utf8');\n`,
-				'utf8'
-			);
+			const todoLines: string[] = [];
+			for (const entry of entries) {
+				if (entry.action === 'reword') {
+					const original = await this.gitCli.getCommitMessage(repoRoot, entry.hash);
+					const message = original.replace(/^[^\r\n]*/, () => entry.subject.trim());
+					const filename = 'message-' + todoLines.length;
+					await fs.writeFile(path.join(tmpDir, filename), message, 'utf8');
+					todoLines.push('pick ' + entry.hash, 'exec git commit --amend --only -F "$COMMITPRO_TMP/' + filename + '"');
+				} else {
+					todoLines.push(entry.action + ' ' + entry.hash);
+				}
+			}
+			await fs.writeFile(path.join(tmpDir, 'todo'), todoLines.join('\n') + '\n', 'utf8');
 
 			const res = await this.gitCli.execGit(
 				repoRoot,
 				['rebase', '-i', parentRef],
 				{
 					env: {
-						GIT_SEQUENCE_EDITOR: `node "${seqEditorScriptPath}"`
+						COMMITPRO_TMP: tmpDir.replace(/\\/g, '/'),
+						GIT_SEQUENCE_EDITOR: 'cp "$COMMITPRO_TMP/todo"',
+						GIT_EDITOR: 'true'
 					},
 					allowNonZeroExit: true
 				}
@@ -139,7 +157,8 @@ export class InteractiveRebasePanel {
 		entries: InteractiveRebaseEntry[]
 	): string {
 		const nonce = String(Date.now());
-		const initialJson = JSON.stringify(entries);
+		const initialJson = JSON.stringify(entries).replace(/</g, '\\u003c');
+		branchName = branchName.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 		return `<!DOCTYPE html>
 <html lang="en">
@@ -175,7 +194,7 @@ export class InteractiveRebasePanel {
 		padding: 2px 8px;
 		border-radius: 4px;
 		background: rgba(56, 139, 253, 0.2);
-		color: #79c0ff;
+		color: var(--vscode-textLink-foreground);
 	}
 	table {
 		width: 100%;
@@ -242,6 +261,17 @@ export class InteractiveRebasePanel {
 		gap: 8px;
 		justify-content: flex-end;
 	}
+	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+	.toolbar-group, .header-bar { flex-wrap: wrap; }
+	.toolbar { max-height: 35vh; overflow: auto; flex-shrink: 0; }
+	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+	body[class*="high-contrast"] :is(button, select, input, textarea, .pane, .branch-tag) {
+		border: 1px solid var(--vscode-contrastBorder, currentColor);
+	}
+	@media (max-width: 760px) {
+		th:nth-child(n+5), td:nth-child(n+5) { display: none; }
+		th, td { padding: 5px; }
+	}
 </style>
 </head>
 <body>
@@ -264,6 +294,7 @@ export class InteractiveRebasePanel {
 		<tbody id="rebaseBody"></tbody>
 	</table>
 
+	<div id="validation" role="alert"></div>
 	<div class="footer-actions">
 		<button class="secondary" id="cancelBtn">Cancel</button>
 		<button id="startBtn">▶ Start Rebasing</button>
@@ -289,10 +320,12 @@ export class InteractiveRebasePanel {
 						).join('') +
 					'</select></td>' +
 					'<td><code>' + e.shortHash + '</code></td>' +
-					'<td><input type="text" data-subject="' + idx + '" value="' + e.subject.replace(/"/g, '&quot;') + '"></td>' +
-					'<td>' + e.author + '</td>' +
+					'<td><input type="text" data-subject="' + idx + '" aria-label="Commit subject"></td>' +
+					'<td class="author"></td>' +
 					'<td style="opacity:0.75;">' + e.dateIso + '</td>';
 
+				tr.querySelector('.author').textContent = e.author;
+				tr.querySelector('input').value = e.subject;
 				tbody.appendChild(tr);
 			});
 
@@ -332,6 +365,10 @@ export class InteractiveRebasePanel {
 				inp.addEventListener('input', () => {
 					const i = Number(inp.getAttribute('data-subject'));
 					entries[i].subject = inp.value;
+					if (entries[i].action === 'pick') {
+						entries[i].action = 'reword';
+						inp.closest('tr').querySelector('select').value = 'reword';
+					}
 				});
 			});
 		}
@@ -340,6 +377,13 @@ export class InteractiveRebasePanel {
 			vscode.postMessage({ type: 'cancel' });
 		});
 		document.getElementById('startBtn').addEventListener('click', () => {
+			const first = entries.find(e => e.action !== 'drop');
+			if (!first || ['squash', 'fixup'].includes(first.action) ||
+				entries.some(e => e.action === 'reword' && !e.subject.trim())) {
+				document.getElementById('validation').textContent = 'Keep a first commit before squash or fixup and enter all new subjects.';
+				return;
+			}
+			document.getElementById('startBtn').disabled = true;
 			vscode.postMessage({ type: 'startRebase', entries });
 		});
 
