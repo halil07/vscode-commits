@@ -218,6 +218,7 @@ export const env = {
 };
 
 export const window = {
+	setStatusBarMessage: vi.fn(() => ({ dispose: vi.fn() })),
 	activeTextEditor: undefined as {
 		document: {
 			uri: Uri;
@@ -253,8 +254,8 @@ export const window = {
 	showQuickPick: vi.fn(async (_items: unknown, _options?: unknown) => undefined as unknown),
 	showOpenDialog: vi.fn(async (_options?: unknown) => undefined as Uri[] | undefined),
 	showTextDocument: vi.fn(async (_docOrUri: unknown, _options?: unknown) => ({})),
-	withProgress: vi.fn(async (_options: unknown, task: (progress: { report: () => void }) => Promise<unknown>) => {
-		return task({ report: vi.fn() });
+	withProgress: vi.fn(async (_options: unknown, task: (progress: { report: () => void }, token: { isCancellationRequested: boolean }) => Promise<unknown>) => {
+		return task({ report: vi.fn() }, { isCancellationRequested: false });
 	}),
 	createWebviewPanel: vi.fn((_viewType: string, _title: string, _column: unknown, _options?: unknown) => {
 		const msgEmitter = new EventEmitter<unknown>();
@@ -274,7 +275,11 @@ export const window = {
 	registerTreeDataProvider: vi.fn(() => ({ dispose: vi.fn() }))
 };
 
+export const lm = { selectChatModels: vi.fn(async () => [] as unknown[]) };
+export const LanguageModelChatMessage = { User: (text: string) => ({ text }) };
+
 export const workspace = {
+	isTrusted: true,
 	workspaceFolders: [
 		{
 			uri: Uri.file('/workspace/repo'),

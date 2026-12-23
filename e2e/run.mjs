@@ -1,5 +1,13 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { realpathSync, cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import {
+	realpathSync,
+	cpSync,
+	mkdtempSync,
+	mkdirSync,
+	writeFileSync,
+	readFileSync,
+	existsSync
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { tmpdir } from 'node:os';
@@ -64,9 +72,9 @@ git('-C', 'repo', 'branch', 'main');
 git('-C', 'repo', 'push', '-u', 'origin', 'topic');
 const gpg = process.env.GPG_PATH || (windows ? 'C:/Program Files/Git/usr/bin/gpg.exe' : 'gpg');
 if (windows) {
-env.GNUPGHOME = execFileSync('C:/Program Files/Git/usr/bin/cygpath.exe', ['-u', env.GNUPGHOME], {
-	encoding: 'utf8'
-}).trim();
+	env.GNUPGHOME = execFileSync('C:/Program Files/Git/usr/bin/cygpath.exe', ['-u', env.GNUPGHOME], {
+		encoding: 'utf8'
+	}).trim();
 }
 execFileSync(
 	gpg,
@@ -86,9 +94,11 @@ execFileSync(
 );
 git('-C', 'repo', 'config', 'gpg.program', gpg);
 git('-C', 'repo', 'config', 'user.signingkey', 'ui@example.invalid');
-const exe = process.env.VSCODE_PATH || (windows
-	? join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe')
-	: await downloadAndUnzipVSCode('stable'));
+const exe =
+	process.env.VSCODE_PATH ||
+	(windows
+		? join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe')
+		: await downloadAndUnzipVSCode('stable'));
 const driver = join(root, 'extensions', 'commitpro-test');
 mkdirSync(driver, { recursive: true });
 writeFileSync(

@@ -51,7 +51,7 @@ export class GitCliService implements vscode.Disposable {
 	public async execGit(
 		repoRoot: string,
 		args: string[],
-		options?: { stdin?: string; env?: NodeJS.ProcessEnv; allowNonZeroExit?: boolean }
+		options?: { stdin?: string; env?: NodeJS.ProcessEnv; allowNonZeroExit?: boolean; omitOutput?: boolean }
 	): Promise<GitExecResult> {
 		const startTime = Date.now();
 		const commandDisplay = `git ${args.map(a => (a.includes(' ') ? `"${a}"` : a)).join(' ')}`;
@@ -83,8 +83,8 @@ export class GitCliService implements vscode.Disposable {
 						command: commandDisplay,
 						durationMs,
 						exitCode,
-						stdoutPreview: stdout.slice(0, 800),
-						stderrPreview: stderr.slice(0, 800)
+						stdoutPreview: options?.omitOutput ? '' : stdout.slice(0, 800),
+						stderrPreview: options?.omitOutput ? '' : stderr.slice(0, 800)
 					};
 
 					this.recordCommandLog(entry);

@@ -1,7 +1,7 @@
 {
   "name": "commit-pro",
   "displayName": "Advanced Git Commits Panel",
-  "description": "Advanced Git Commits panel, branch selector, right-click commit context actions, 3-Pane Conflict Resolver, Interactive Rebase, and Git Blame for VS Code.",
+  "description": "Explore Git commands, draft commit messages with an optional VS Code language model, review history, resolve conflicts and manage worktrees.",
   "version": "1.1.0",
   "publisher": "HalilCeyhan",
   "license": "MIT",
@@ -266,6 +266,12 @@
         "command": "commitPro.deleteWorktree",
         "title": "Remove Worktree…",
         "category": "CommitPro"
+      },
+      {
+        "command": "commitPro.gitCommands",
+        "title": "Browse Git Commands…",
+        "category": "CommitPro",
+        "icon": "$(terminal)"
       }
     ],
     "menus": {
@@ -308,6 +314,16 @@
           "command": "commitPro.toggleStagingMode",
           "when": "view == commitPro.commitToolView",
           "group": "navigation"
+        },
+        {
+          "command": "commitPro.gitCommands",
+          "when": "view == commitPro.commitToolView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "commitPro.gitCommands",
+          "when": "view == commitPro.logView",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [

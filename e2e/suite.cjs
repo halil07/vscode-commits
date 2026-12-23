@@ -61,10 +61,39 @@ exports.run = async () => {
 		await command('focusCommitWindow');
 		const panel = await frameFor('#commitMsg');
 		await panel.locator('.file-name').first().waitFor();
+		await panel.locator('#draftBtn').click();
+		await page.locator('.quick-input-widget').getByText('Local summary', { exact: true }).first().click();
+		await panel.locator('#useDraft').click();
+		assert.equal(await panel.locator('#commitMsg').inputValue(), 'Update example.txt');
+		log('Local draft reviewed');
 		await panel.locator('#commitMsg').fill('Panel test');
 		await panel.locator('#commitBtn').click();
 		await until(() => git('log', '-1', '--format=%s') === 'Panel test', 'commit');
 		log('Panel commit');
+		await command('gitCommands');
+		const commands = await frameFor('#category');
+		await commands.locator('#search').fill('git status');
+		await commands.locator('[data-name="status"]').click();
+		await commands.locator('#examples button').first().click();
+		assert.equal(await commands.locator('#preview').textContent(), 'git status --short --branch');
+		const result = new Promise((resolve) => {
+			const listener = vscode.tasks.onDidEndTaskProcess((event) => {
+				if (event.execution.task.name === 'git status') {
+					listener.dispose();
+					resolve(event.exitCode);
+				}
+			});
+		});
+		await commands.locator('#run').click();
+		await page.locator('.monaco-dialog-box').getByText('Run Git', { exact: true }).click();
+		assert.equal(await Promise.race([result, wait(15000).then(() => 'timeout')]), 0);
+		await commands.locator('#search').fill('git worktree');
+		await commands.locator('[data-name="worktree"]').click();
+		await commands.locator('#pin').click();
+		await until(async () => (await commands.locator('#pin').textContent()).includes('Pinned'), 'pin');
+		await page.screenshot({ path: path.join(root, 'commands.png') });
+		await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+		log('Ran status through Git Commands, pinned worktree');
 		await command('focusLogWindow');
 		const history = await frameFor('#fSearch');
 		await history.locator('.commit-row').first().waitFor();
@@ -373,6 +402,8 @@ exports.run = async () => {
 		await command('refresh');
 		await command('focusLogWindow');
 		const graph = await frameFor('#fSearch');
+		await vscode.commands.executeCommand('notifications.clearAll');
+		await page.locator('.notification-toast-container:visible').first().waitFor({ state: 'hidden' });
 		await graph.locator('#resetFilterBtn').click();
 		const row = graph.locator('.commit-row').filter({ hasText: 'merged' }).first();
 		await row.click({ button: 'right' });
