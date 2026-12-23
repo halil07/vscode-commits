@@ -7,7 +7,7 @@ const process = require('node:process');
 const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
-const root = fs.realpathSync(process.env.CP_ROOT);
+const root = process.env.CP_ROOT;
 const repo = path.join(root, 'repo');
 const log = (message) => fs.appendFileSync(path.join(root, 'results.txt'), message + '\n');
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: 'pipe' }).trim();

@@ -126,20 +126,26 @@ const child = spawn(
 	[
 		'--user-data-dir=' + profile,
 		'--extensions-dir=' + join(root, 'extensions'),
+		...(process.platform === 'linux' && process.env.GITHUB_ACTIONS ? ['--no-sandbox', '--disable-gpu'] : []),
 		'--disable-workspace-trust',
 		'--skip-welcome',
 		'--skip-release-notes',
 		'--remote-debugging-port=' + port,
 		repo
 	],
-	{ env, windowsHide: true, stdio: 'ignore' }
+	{ env, windowsHide: true, stdio: ['ignore', 'ignore', 'inherit'] }
 );
+const start = Date.now();
 const exitCode = await new Promise((ok, fail) => {
 	child.once('error', fail);
 	child.once('exit', ok);
 	// macOS keeps Electron running after its last window closes.
 	const timer = setInterval(() => {
-		if (existsSync(join(root, 'finished'))) {
+		if (Date.now() - start > 360000) {
+			clearInterval(timer);
+			child.kill();
+			ok(1);
+		} else if (existsSync(join(root, 'finished'))) {
 			clearInterval(timer);
 			child.kill();
 			ok(0);
