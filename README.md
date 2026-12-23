@@ -13,6 +13,29 @@ Bilgisayarınızda Git kurulu olmalı. VS Code’da bir Git projesinin klasörü
 
 Panel dar gelirse üst kenarını yukarı sürükleyin. Tüm komutlara **Ctrl+Shift+P** (macOS’ta **Cmd+Shift+P**) ile açılan komut paletine `CommitPro` yazarak ulaşabilirsiniz.
 
+## Git komutlarını keşfedin
+
+**CommitPro** veya **Commits** başlığındaki terminal simgesine tıklayın. Komut paletinden **CommitPro: Browse Git Commands…** ile de açabilirsiniz.
+
+1. Arama kutusuna bir komut veya görev yazın. Örneğin `git worktree`, `stash` ya da `branches` arayın. **Installed** kurulu araçları, **Pinned** yıldızladığınız komutları gösterir.
+2. Bir komut seçin. Örnek seçeneklerden birine tıklayabilir veya **Arguments** alanına kendi seçeneklerinizi yazabilirsiniz. Örneğin `log` için `--oneline --graph -15` son 15 commit’i gösterir. Boşluk içeren yolları çift tırnak içine alın.
+3. Önizlemede komutu ve üstteki çalışma klasörünü kontrol edin. **Review & run… → Run Git** ile onaylayın. Çıktı ve Git’in soruları VS Code terminalinde görünür.
+
+[Git’in resmî komut listesi](https://git-scm.com/docs/git#_git_commands) ve bilgisayarınızda bulunan ek araçlar birlikte gösterilir. **Unavailable** etiketi, aracın yerel Git kurulumunda algılanmadığını belirtir. **Git reference** ile belgelere ulaşabilirsiniz. Bazı yardımcılar özel girdi veya ek programlar gerektirir.
+
+Komutlar doğrudan Git’e iletilir. Kabuk yönlendirmeleri ve boru operatörleri için normal terminali kullanın. Parolaları ve erişim anahtarlarını seçeneklere yazmayın. Özellikle `reset`, `clean` ve düşük seviyeli komutları çalıştırmadan önce hedefi kontrol edin. Eklentinin dal koruması tüm Git yollarını kapsamaz. Paylaşılan dallarda sunucu tarafı koruma kurallarını da kullanın.
+
+## Commit mesajı önerisi alın
+
+Dosyaları seçtikten sonra mesaj kutusunun üstündeki **✦ Draft** düğmesine tıklayın.
+
+- **Local summary** dosya adları ve Git durumlarından çevrimdışı bir başlık önerir.
+- **VS Code language model** kurulu bir model sağlayıcısını kullanır. VS Code izin veya oturum açma isteyebilir. Model bulunamazsa yerel özet önerilir.
+
+Model seçtiğinizde paylaşılacak metni inceleyin. **Send excerpt** ile onaylamadan değişiklikler modele gönderilmez. Index modunda hazırlanan fark, Changelist modunda seçilen çalışma dosyaları temel alınır. Takip edilmeyen dosyaların yalnızca adları eklenir. Uzun farklar kısaltılır. Bazı hassas dosya adları otomatik çıkarılsa da paylaşmadan önce gizli bilgileri kontrol edin.
+
+**Use message** öneriyi mesaj kutusuna aktarır. **Dismiss** mevcut taslağınızı korur. Commit’i siz başlatırsınız.
+
 ## Hangi değişiklikler commit edilir?
 
 | Amacınız | Kullanacağınız mod | Nasıl çalışır? |

@@ -401,6 +401,7 @@ describe('ProtectedBranchGuard, ShelfManager, BlameAnnotationController, GitLogV
 	it('activates extension and invokes registered commands across modules', async () => {
 		const subscriptions: { dispose: () => unknown }[] = [];
 		const mockContext = {
+			extensionPath: process.cwd(),
 			subscriptions,
 			workspaceState: {
 				keys: () => [],

@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__'"
+		/>
+		<style nonce="__NONCE__">
+			* {
+				box-sizing: border-box;
+			}
+			:root {
+				--line: var(--vscode-contrastBorder, var(--vscode-panel-border, GrayText));
+				--muted: var(--vscode-descriptionForeground);
+				--accent: var(--vscode-textLink-foreground);
+			}
+			body {
+				padding: 0;
+				margin: 0;
+				color: var(--vscode-foreground);
+				font: var(--vscode-font-size) var(--vscode-font-family);
+				height: 100vh;
+				display: flex;
+				flex-direction: column;
+			}
+			button,
+			input,
+			select {
+				font: inherit;
+				color: inherit;
+				border: 1px solid var(--vscode-contrastBorder, transparent);
+				border-radius: 4px;
+				padding: 6px 10px;
+				min-width: 0;
+			}
+			button {
+				background: var(--vscode-button-secondaryBackground);
+				color: var(--vscode-button-secondaryForeground);
+				cursor: pointer;
+			}
+			button:hover {
+				background: var(--vscode-button-secondaryHoverBackground);
+			}
+			button:disabled {
+				opacity: 0.55;
+				cursor: default;
+			}
+			:focus-visible {
+				outline: 1px solid var(--vscode-focusBorder);
+				outline-offset: -1px;
+			}
+			header,
+			.tools,
+			.actions,
+			.heading {
+				display: flex;
+				gap: 8px;
+				align-items: center;
+			}
+			header {
+				padding: 14px 18px;
+				border-bottom: 1px solid var(--line);
+				flex-wrap: wrap;
+			}
+			h1,
+			h2,
+			p {
+				margin: 0;
+			}
+			h1 {
+				font-size: 15px;
+				font-weight: 600;
+			}
+			#version,
+			#counter,
+			#root,
+			.note,
+			.meta {
+				color: var(--muted);
+				font-size: 0.93em;
+			}
+			#root {
+				flex: 1 1 120px;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+				overflow: hidden;
+			}
+			main {
+				display: grid;
+				grid-template-columns: minmax(270px, 36%) 1fr;
+				min-height: 0;
+				flex: 1;
+			}
+			aside {
+				border-right: 1px solid var(--line);
+				display: flex;
+				flex-direction: column;
+				min-height: 0;
+				background: var(--vscode-sideBar-background);
+			}
+			.tools {
+				padding: 12px;
+				flex-wrap: wrap;
+			}
+			input,
+			select {
+				width: 100%;
+				background: var(--vscode-input-background);
+				color: var(--vscode-input-foreground);
+				border-color: var(--vscode-input-border, var(--line));
+			}
+			select {
+				flex: 1;
+			}
+			#list {
+				overflow: auto;
+				min-height: 0;
+				padding: 0 7px 10px;
+			}
+			.entry {
+				display: block;
+				text-align: left;
+				width: 100%;
+				background: none;
+				color: inherit;
+				padding: 8px 9px;
+				margin: 1px 0;
+			}
+			.entry:hover {
+				background: var(--vscode-list-hoverBackground);
+			}
+			.entry[aria-pressed='true'] {
+				color: var(--vscode-list-activeSelectionForeground);
+				background: var(--vscode-list-activeSelectionBackground);
+				box-shadow: inset 3px 0 var(--vscode-focusBorder);
+			}
+			.entry span {
+				display: block;
+				white-space: nowrap;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				font-size: 0.92em;
+				margin-top: 3px;
+			}
+			.entry:not([aria-pressed='true']) span {
+				color: var(--muted);
+			}
+			.entry b,
+			code,
+			#args {
+				font-family: var(--vscode-editor-font-family, monospace);
+			}
+			article {
+				padding: clamp(15px, 4vw, 44px);
+				overflow: auto;
+				min-width: 0;
+			}
+			#group {
+				color: var(--accent);
+				font-size: 0.88em;
+				font-weight: 600;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+			}
+			.heading {
+				margin: 10px 0;
+				justify-content: space-between;
+				flex-wrap: wrap;
+			}
+			h2 code {
+				background: transparent;
+				padding: 0;
+			}
+			h2 {
+				font-size: clamp(18px, 3vw, 26px);
+				overflow-wrap: anywhere;
+			}
+			p {
+				line-height: 1.55;
+			}
+			label {
+				display: block;
+				font-weight: 600;
+				margin: 26px 0 8px;
+			}
+			#args {
+				padding: 10px;
+			}
+			#examples,
+			.actions {
+				display: flex;
+				gap: 6px;
+				flex-wrap: wrap;
+				margin-top: 12px;
+			}
+			#examples button {
+				border-color: var(--line);
+				font-family: var(--vscode-editor-font-family, monospace);
+				padding: 4px 8px;
+			}
+			pre {
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+				background: var(--vscode-textCodeBlock-background);
+				padding: 14px;
+				border: 1px solid var(--line);
+				border-radius: 5px;
+				margin: 18px 0;
+			}
+			#run {
+				color: var(--vscode-button-foreground);
+				background: var(--vscode-button-background);
+				font-weight: 600;
+			}
+			#run:hover {
+				background: var(--vscode-button-hoverBackground);
+			}
+			.note,
+			#feedback {
+				margin-top: 10px;
+			}
+			#feedback {
+				color: var(--accent);
+			}
+			#empty {
+				padding: 16px;
+			}
+			@media (max-width: 630px) {
+				main {
+					grid-template-columns: 1fr;
+					grid-template-rows: minmax(150px, 38%) 1fr;
+				}
+				aside {
+					border-bottom: 1px solid var(--line);
+					border-right: 0;
+				}
+				.tools input {
+					width: 55%;
+				}
+				header {
+					padding: 8px;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header>
+			<h1>Git Commands</h1>
+			<span id="root"></span><span id="version"></span>
+		</header>
+		<main>
+			<aside>
+				<div class="tools">
+					<input
+						type="search"
+						id="search"
+						aria-label="Search Git commands"
+						placeholder="Search by command or purpose"
+					/>
+					<select id="category" aria-label="Command group">
+						<option value="">All commands</option>
+						<option>Pinned</option>
+						<option>Installed</option>
+					</select>
+					<span id="counter" role="status"></span>
+				</div>
+				<div id="list" aria-label="Matching commands"></div>
+			</aside>
+			<article hidden>
+				<div id="group"></div>
+				<div class="heading">
+					<h2><code id="title"></code></h2>
+					<button id="pin"></button>
+				</div>
+				<p id="description"></p>
+				<label for="args">Arguments</label>
+				<input id="args" autocomplete="off" spellcheck="false" placeholder="Options, revisions or paths" />
+				<div id="examples" aria-label="Example arguments"></div>
+				<p class="note">
+					Quote paths containing spaces. No shell expansion or pipes. Keep passwords and tokens out of
+					arguments.
+				</p>
+				<pre><code id="preview"></code></pre>
+				<div class="actions">
+					<button id="run">Review &amp; run…</button><button id="docs">Git reference ↗</button>
+				</div>
+				<p id="feedback" role="status"></p>
+				<p class="note" id="availability"></p>
+			</article>
+		</main>
+		<script nonce="__NONCE__">
+			const api = acquireVsCodeApi();
+			const el = (id) => document.getElementById(id);
+			let catalog = [],
+				pins = [],
+				selected,
+				pending = false;
+			const article = document.querySelector('article');
+			const args = el('args');
+			function preview() {
+				el('preview').textContent = 'git ' + selected.name + (args.value ? ' ' + args.value : '');
+			}
+			function select(item) {
+				if (selected?.name !== item?.name) {
+					args.value = '';
+					el('feedback').textContent = '';
+				}
+				selected = item;
+				article.hidden = !item;
+				if (!item) return;
+				el('title').textContent = 'git ' + item.name;
+				el('description').textContent = item.description;
+				el('group').textContent = item.group;
+				el('pin').textContent = pins.includes(item.name) ? '★ Pinned' : '☆ Pin';
+				el('pin').setAttribute('aria-pressed', String(pins.includes(item.name)));
+				el('run').disabled = pending || !item.available;
+				el('availability').textContent = item.available
+					? 'Runs in the displayed folder using the integrated terminal. Direct Git commands can change history and files.'
+					: 'Not detected in this Git installation. Check the reference for version or tool requirements.';
+				el('examples').replaceChildren();
+				for (const preset of item.presets) {
+					const b = document.createElement('button');
+					b.textContent = preset;
+					b.onclick = () => {
+						args.value = preset;
+						preview();
+						args.focus();
+					};
+					el('examples').append(b);
+				}
+				preview();
+			}
+			function render(reset = false) {
+				const query = el('search')
+					.value.trim()
+					.toLowerCase()
+					.replace(/^git[- ]/, '');
+				const category = el('category').value;
+				const rank = (c) =>
+					c.name === query ? 0 : query && c.name.startsWith(query) ? 1 : pins.includes(c.name) ? 2 : 3;
+				const matches = (c) =>
+					!category ||
+					c.group === category ||
+					(category === 'Installed' && c.available) ||
+					(category === 'Pinned' && pins.includes(c.name));
+				const visible = catalog
+					.filter(
+						(c) => matches(c) && [c.name, c.description, c.group].join(' ').toLowerCase().includes(query)
+					)
+					.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+				const list = el('list');
+				const scroll = reset ? 0 : list.scrollTop;
+				list.replaceChildren();
+				el('counter').textContent = visible.length + ' / ' + catalog.length;
+				const current = (!reset && visible.find((c) => c === selected)) || visible[0];
+				select(current);
+				if (!current) {
+					const p = document.createElement('p');
+					p.id = 'empty';
+					p.textContent = 'No matches. Try All commands or clear the search.';
+					list.append(p);
+					return;
+				}
+				visible.forEach((item) => {
+					const button = document.createElement('button');
+					button.className = 'entry';
+					button.dataset.name = item.name;
+					button.setAttribute('aria-pressed', String(item === current));
+					const name = document.createElement('b');
+					const detail = document.createElement('span');
+					name.textContent = (pins.includes(item.name) ? '★ ' : '') + item.name;
+					detail.textContent = (item.available ? '' : 'Unavailable · ') + item.description;
+					button.title = detail.textContent;
+					button.append(name, detail);
+					button.onclick = () => {
+						list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+						button.setAttribute('aria-pressed', 'true');
+						select(item);
+					};
+					list.append(button);
+				});
+				list.scrollTop = scroll;
+			}
+			el('list').onkeydown = (e) => {
+				if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+				e.preventDefault();
+				const next = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling;
+				if (next) {
+					next.focus();
+					next.click();
+				}
+			};
+			el('search').oninput = () => render(true);
+			el('search').onkeydown = (e) => {
+				if (e.key === 'ArrowDown') el('list').querySelector('button')?.focus();
+				if (e.key === 'Enter' && selected) args.focus();
+			};
+			el('category').onchange = () => render(true);
+			args.oninput = preview;
+			el('docs').onclick = () => api.postMessage({ type: 'docs', name: selected.name });
+			el('pin').onclick = () => api.postMessage({ type: 'pin', name: selected.name });
+			el('run').onclick = () => {
+				pending = true;
+				el('run').disabled = true;
+				api.postMessage({ type: 'run', name: selected.name, args: args.value });
+			};
+			window.addEventListener('message', ({ data }) => {
+				if (data.catalog) {
+					catalog = data.catalog;
+					el('root').title = el('root').textContent = data.root;
+					el('version').textContent = data.version;
+					for (const group of new Set(catalog.map((c) => c.group))) el('category').add(new Option(group));
+					selected = catalog.find((c) => c.name === 'status');
+					el('search').focus();
+				}
+				if (data.pinned) {
+					pins = data.pinned;
+					render();
+				}
+				if ('feedback' in data) {
+					pending = false;
+					el('feedback').textContent = data.feedback;
+					el('run').disabled = !selected?.available;
+				}
+			});
+			api.postMessage({ type: 'ready' });
+		</script>
+	</body>
+</html>

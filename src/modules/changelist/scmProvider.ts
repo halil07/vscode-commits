@@ -52,8 +52,8 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 		const current = this.getStagingMode();
 		const next: StagingMode = current === 'changelist' ? 'index' : 'changelist';
 		await config.update('stagingMode', next, vscode.ConfigurationTarget.Workspace);
-		vscode.window.showInformationMessage(
-			`Switched local change management to ${next === 'changelist' ? 'Changelists' : 'Git Native Staging Index'} mode.`
+		vscode.window.setStatusBarMessage(
+			next === 'changelist' ? '$(check) CommitPro · Changelists' : '$(check) CommitPro · Git Index', 3500
 		);
 		await this.syncAllRepositories();
 	}

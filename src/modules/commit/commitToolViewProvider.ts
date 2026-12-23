@@ -1,3 +1,4 @@
+import { generateDraft } from './messageDraft';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { GitCliService } from '../../core/gitCliService';
@@ -45,6 +46,9 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 			const repo = this.repoManager.getActiveRepository();
 			if (!repo || (msg.repoRoot && msg.repoRoot !== repo.rootPath)) {
 				this.postStateToWebview();
+				if (msg.type === 'draft') {
+					await webviewView.webview.postMessage({ type: 'suggestion' });
+				}
 				if (msg.type === 'commit') {
 					await webviewView.webview.postMessage({ type: 'commitFailed' });
 				}
@@ -80,6 +84,22 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 						}
 					} else {
 						await this.scmProvider.openFileDiff(uri);
+					}
+					break;
+				}
+
+				case 'draft': {
+					let message: string | undefined;
+					try {
+						const mode = this.scmProvider.getStagingMode();
+						if (mode === msg.mode && Array.isArray(msg.files)) {
+							message = await generateDraft(this.gitCli, repo.rootPath, mode, msg.files);
+						}
+					} catch (error) {
+						vscode.window.showWarningMessage('Draft unavailable. ' +
+							(error instanceof Error ? error.message : String(error)));
+					} finally {
+						await webviewView.webview.postMessage({ type: 'suggestion', repoRoot: repo.rootPath, message });
 					}
 					break;
 				}
@@ -321,6 +341,11 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 	body[class*="high-contrast"] :is(button, textarea, input, select, .files-box) {
 		border: 1px solid var(--vscode-contrastBorder, currentColor);
 	}
+	.msg-header { gap: 4px; flex-wrap: wrap; opacity: 1; }
+	.msg-header button { padding: 3px 6px; font-size: 11px; }
+	#suggestion { background: var(--vscode-textCodeBlock-background); padding: 8px; margin-bottom: 8px;
+		border-left: 2px solid var(--vscode-focusBorder); overflow-wrap: anywhere; }
+	#suggestion p { margin: 0 0 8px; }
 </style>
 </head>
 <body>
@@ -339,7 +364,13 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 
 	<div class="msg-header">
 		<span id="charCount">0 / 72</span>
-		<button class="secondary" id="lastMsgBtn" style="padding:2px 6px;font-size:11px;">Use last message</button>
+		<button class="secondary" id="lastMsgBtn" title="Use last commit message">Last message</button>
+		<button class="secondary" id="draftBtn" disabled title="Draft with a VS Code language model or local summary">✦ Draft</button>
+	</div>
+	<div id="suggestion" hidden role="status">
+		<p id="draftText"></p>
+		<button id="useDraft">Use message</button>
+		<button class="secondary" id="dismissDraft">Dismiss</button>
 	</div>
 	<textarea title="Ctrl/⌘ + Enter to commit" id="commitMsg" aria-label="Commit message" placeholder="Commit message"></textarea>
 
@@ -385,6 +416,26 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 		const amend = byId('optAmend');
 		const drafts = new Map(vscode.getState()?.drafts || []);
 		let busy = false;
+		let generating = false;
+		let requestedSelection = '';
+		function selectionKey() {
+			return JSON.stringify([scope, getSelectedFiles()]);
+		}
+		byId('draftBtn').onclick = () => {
+			generating = true;
+			requestedSelection = selectionKey();
+			byId('suggestion').hidden = true;
+			update();
+			vscode.postMessage({ type: 'draft', files: getSelectedFiles(), repoRoot: currentState.repoRoot, mode: currentState.stagingMode });
+		};
+		byId('dismissDraft').onclick = () => { byId('suggestion').hidden = true; };
+		byId('useDraft').onclick = () => {
+			commitMsg.value = byId('draftText').textContent;
+			byId('suggestion').hidden = true;
+			saveDraft();
+			update();
+			commitMsg.focus();
+		};
 		let scope;
 		let choices = new Map();
 
@@ -413,6 +464,9 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 			byId('commitBtn').textContent = amend.checked ? 'Amend' : 'Commit';
 			byId('commitBtn').disabled = byId('commitPushBtn').disabled = !!hint;
 			commitMsg.readOnly = busy;
+			byId('draftBtn').disabled = busy || generating || !currentState || !n;
+			byId('draftBtn').textContent = generating ? 'Drafting…' : '✦ Draft';
+			if (busy || requestedSelection !== selectionKey()) byId('suggestion').hidden = true;
 			byId('lastMsgBtn').disabled = busy || !currentState;
 			changelistSelect.disabled = busy;
 			byId('newListBtn').disabled = busy;
@@ -564,6 +618,13 @@ export class CommitToolViewProvider implements vscode.WebviewViewProvider, vscod
 				changelistSelect.parentElement.hidden = true;
 				byId('repoLabel').textContent = 'No repository';
 				commitMsg.value = '';
+			} else if (msg.type === 'suggestion') {
+				generating = false;
+				if (msg.message && msg.repoRoot === currentState?.repoRoot && requestedSelection === selectionKey() && !busy) {
+					byId('draftText').textContent = msg.message;
+					byId('suggestion').hidden = false;
+					byId('suggestion').scrollIntoView?.({block:'nearest'});
+				}
 			} else if (msg.type === 'setCommitMessage' && msg.repoRoot === currentState?.repoRoot && !busy) {
 				commitMsg.value = msg.message || '';
 				saveDraft();

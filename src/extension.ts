@@ -1,3 +1,4 @@
+import { GitCommandsPanel } from './modules/commands/gitCommandsPanel';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { GitCliService } from './core/gitCliService';
@@ -97,6 +98,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	const register = (commandId: string, handler: (...args: never[]) => unknown) => {
 		context.subscriptions.push(vscode.commands.registerCommand(commandId, handler));
 	};
+
+	const commandsPanel = new GitCommandsPanel(context, gitCli, repoManager, scmProvider, protectedBranchGuard);
+	register('commitPro.gitCommands', () => commandsPanel.open());
 
 	register('commitPro.refresh', async () => {
 		await repoManager.discoverRepositories();

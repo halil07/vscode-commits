@@ -136,7 +136,7 @@ export class ThreeWayMergePanel {
 					await fs.writeFile(targetUri!.fsPath, finalContent, 'utf8');
 					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
 					await this.scmProvider.refreshRepository(repo.rootPath);
-					vscode.window.showInformationMessage(`Merged result saved and staged for '${relPath}'.`);
+					vscode.window.setStatusBarMessage('$(check) Merge result saved and staged', 4000);
 					panel.dispose();
 					break;
 				}
