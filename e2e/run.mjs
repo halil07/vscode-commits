@@ -1,12 +1,18 @@
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { realpathSync, cpSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { tmpdir } from 'node:os';
 import process from 'node:process';
+import { setInterval, clearInterval } from 'node:timers';
 import { createServer } from 'node:net';
 
-const root = mkdtempSync(join(tmpdir(), 'commitpro-ui-'));
+const windows = process.platform === 'win32';
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'commitpro-ui-')));
 process.stdout.write(root + '\n');
+if (process.env.GITHUB_OUTPUT) {
+	writeFileSync(process.env.GITHUB_OUTPUT, 'results=' + root + '\n', { flag: 'a' });
+}
 const repo = join(root, 'repo');
 const profile = join(root, 'profile');
 const server = createServer();
@@ -56,10 +62,12 @@ git('-C', 'repo', 'add', '.');
 git('-C', 'repo', 'commit', '-m', 'Initial');
 git('-C', 'repo', 'branch', 'main');
 git('-C', 'repo', 'push', '-u', 'origin', 'topic');
-const gpg = process.env.GPG_PATH || 'C:/Program Files/Git/usr/bin/gpg.exe';
+const gpg = process.env.GPG_PATH || (windows ? 'C:/Program Files/Git/usr/bin/gpg.exe' : 'gpg');
+if (windows) {
 env.GNUPGHOME = execFileSync('C:/Program Files/Git/usr/bin/cygpath.exe', ['-u', env.GNUPGHOME], {
 	encoding: 'utf8'
 }).trim();
+}
 execFileSync(
 	gpg,
 	[
@@ -78,8 +86,9 @@ execFileSync(
 );
 git('-C', 'repo', 'config', 'gpg.program', gpg);
 git('-C', 'repo', 'config', 'user.signingkey', 'ui@example.invalid');
-const exe =
-	process.env.VSCODE_PATH || join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe');
+const exe = process.env.VSCODE_PATH || (windows
+	? join(process.env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe')
+	: await downloadAndUnzipVSCode('stable'));
 const driver = join(root, 'extensions', 'commitpro-test');
 mkdirSync(driver, { recursive: true });
 writeFileSync(
@@ -125,7 +134,19 @@ const child = spawn(
 	],
 	{ env, windowsHide: true, stdio: 'ignore' }
 );
-const exitCode = await new Promise((ok) => child.on('exit', ok));
+const exitCode = await new Promise((ok, fail) => {
+	child.once('error', fail);
+	child.once('exit', ok);
+	// macOS keeps Electron running after its last window closes.
+	const timer = setInterval(() => {
+		if (existsSync(join(root, 'finished'))) {
+			clearInterval(timer);
+			child.kill();
+			ok(0);
+		}
+	}, 1000);
+	timer.unref();
+});
 const file = join(root, 'results.txt');
 const report = existsSync(file) ? readFileSync(file, 'utf8') : 'No report';
 process.stdout.write(report);

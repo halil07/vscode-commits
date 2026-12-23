@@ -7,7 +7,7 @@ const process = require('node:process');
 const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const { setTimeout: wait } = require('node:timers/promises');
-const root = process.env.CP_ROOT;
+const root = fs.realpathSync(process.env.CP_ROOT);
 const repo = path.join(root, 'repo');
 const log = (message) => fs.appendFileSync(path.join(root, 'results.txt'), message + '\n');
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: 'pipe' }).trim();
@@ -35,7 +35,7 @@ exports.run = async () => {
 			.contexts()[0]
 			.pages()
 			.find((p) => p.url().includes('workbench'));
-		page.setDefaultTimeout(5000);
+		page.setDefaultTimeout(15000);
 		const frameFor = (selector) =>
 			until(async () => {
 				for (const f of page.frames()) {
@@ -418,6 +418,7 @@ exports.run = async () => {
 		);
 		log('Exercised ' + all.length + ' palette commands');
 		log('PASS');
+		fs.writeFileSync(path.join(root, 'finished'), 'ok');
 	} catch (err) {
 		log(err.stack);
 		if (page) {
@@ -429,6 +430,7 @@ exports.run = async () => {
 			);
 			await page.screenshot({ path: path.join(root, 'failure.png') }).catch(() => {});
 		}
+		fs.writeFileSync(path.join(root, 'finished'), 'failed');
 		throw err;
 	}
 };

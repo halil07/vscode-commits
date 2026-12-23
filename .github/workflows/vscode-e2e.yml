@@ -1,0 +1,54 @@
+name: VS Code end-to-end
+on:
+  push:
+    branches: ['codex/commitpro-cross-platform']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: vscode-e2e-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - if: runner.os == 'macOS'
+        run: command -v gpg || brew install gnupg
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth libasound2t64 libgtk-3-0t64 libnss3
+      - run: pnpm run compile
+      - id: desktop
+        name: Run VS Code with an isolated profile
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a -s "-screen 0 1440x900x24" node e2e/run.mjs
+          else
+            node e2e/run.mjs
+          fi
+      - if: always() && steps.desktop.outputs.results != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: |
+            ${{ steps.desktop.outputs.results }}/results.txt
+            ${{ steps.desktop.outputs.results }}/*.png
+          retention-days: 7
+      - run: pnpm run test:coverage
