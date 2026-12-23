@@ -21,32 +21,8 @@
   ],
   "main": "./out/extension.js",
   "contributes": {
-    "viewsContainers": {
-      "panel": [
-        {
-          "id": "commit-pro-panel",
-          "title": "Commits",
-          "icon": "resources/commit-pro.svg"
-        }
-      ]
-    },
     "views": {
-      "commit-pro-panel": [
-        {
-          "type": "webview",
-          "id": "commitPro.logView",
-          "name": "Commits",
-          "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
-        }
-      ],
       "scm": [
-        {
-          "type": "webview",
-          "id": "commitPro.commitToolView",
-          "name": "CommitPro",
-          "visibility": "collapsed",
-          "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
-        },
         {
           "id": "commitPro.shelfView",
           "name": "Shelf & Stashes",
@@ -76,7 +52,7 @@
       },
       {
         "command": "commitPro.focusLogWindow",
-        "title": "Open Commits Panel (Alt+9)",
+        "title": "Open Commits in Editor",
         "category": "CommitPro",
         "icon": "$(graph)"
       },
@@ -148,8 +124,9 @@
       },
       {
         "command": "commitPro.focusCommitWindow",
-        "title": "Open Commit Tool",
-        "category": "CommitPro"
+        "title": "Open Commit in Editor",
+        "category": "CommitPro",
+        "icon": "$(git-commit)"
       },
       {
         "command": "commitPro.commit",
@@ -304,28 +281,6 @@
           "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
         }
       ],
-      "view/title": [
-        {
-          "command": "commitPro.refresh",
-          "when": "view == commitPro.logView",
-          "group": "navigation"
-        },
-        {
-          "command": "commitPro.toggleStagingMode",
-          "when": "view == commitPro.commitToolView",
-          "group": "navigation"
-        },
-        {
-          "command": "commitPro.gitCommands",
-          "when": "view == commitPro.commitToolView",
-          "group": "navigation@2"
-        },
-        {
-          "command": "commitPro.gitCommands",
-          "when": "view == commitPro.logView",
-          "group": "navigation@2"
-        }
-      ],
       "view/item/context": [
         {
           "command": "commitPro.openWorktree",
@@ -342,6 +297,18 @@
         {
           "command": "commitPro.unstashChanges",
           "when": "view == commitPro.shelfView && viewItem == stashEntry"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "commitPro.focusLogWindow",
+          "when": "scmProvider == git",
+          "group": "navigation@1"
+        },
+        {
+          "command": "commitPro.focusCommitWindow",
+          "when": "scmProvider == git",
+          "group": "navigation@2"
         }
       ]
     },

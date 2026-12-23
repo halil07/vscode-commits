@@ -271,8 +271,8 @@ describe('ProtectedBranchGuard, ShelfManager, BlameAnnotationController, GitLogV
 				postMessage,
 				onDidReceiveMessage: msgEmitter.event
 			},
-			show: vi.fn()
-		} as unknown as vscode.WebviewView;
+			reveal: vi.fn(), onDidDispose: vi.fn(), dispose: vi.fn()
+		} as unknown as vscode.WebviewPanel;
 
 		vi.spyOn(gitCli, 'getCommitLog').mockResolvedValue([
 			{
@@ -316,7 +316,7 @@ describe('ProtectedBranchGuard, ShelfManager, BlameAnnotationController, GitLogV
 		vi.spyOn(gitCli, 'restoreFileAtRevision').mockResolvedValue(undefined);
 		vi.spyOn(protectedGuard, 'pushInteractive').mockResolvedValue(undefined);
 
-		logViewProvider.resolveWebviewView(mockWebviewView);
+		vi.mocked(vscode.window.createWebviewPanel).mockReturnValueOnce(mockWebviewView);
 		await logViewProvider.focusWithFilter('feature/work', 'src/a.ts');
 
 		const sha = '1111222233334444555566667777888899990000';

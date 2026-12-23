@@ -260,6 +260,7 @@ export const window = {
 	createWebviewPanel: vi.fn((_viewType: string, _title: string, _column: unknown, _options?: unknown) => {
 		const msgEmitter = new EventEmitter<unknown>();
 		return {
+			reveal: vi.fn(), onDidDispose: vi.fn(),
 			webview: {
 				cspSource: 'vscode-webview:',
 				html: '',

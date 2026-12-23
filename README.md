@@ -6,16 +6,18 @@ Bir dosyadaki değişikliklerin yalnızca bir bölümünü göndermek, iki ayrı
 
 Bilgisayarınızda Git kurulu olmalı. VS Code’da bir Git projesinin klasörünü açın. Elinizde bir `.vsix` dosyası varsa **Extensions → … → Install from VSIX…** ile yükleyin.
 
-1. **Alt+0** ile **Source Control → CommitPro** panelini açın. Başlıkta doğru depo ve dalın göründüğünü kontrol edin.
+1. **Alt+0** ile editör alanında **Commit** sekmesini açın. Başlıkta doğru depo ve dalın göründüğünü kontrol edin.
 2. Değişiklikleri incelemek için bir dosya adına tıklayın. Commit’e girecek dosyaları işaretleyin. Yeni dosyalar başlangıçta seçili değildir.
 3. İlk satıra kısa bir özet yazın. Sayaç ilk satırı ölçer. 72 karakter bir öneridir. İsterseniz alt satırlara açıklama ekleyin.
 4. **Commit** ile yerel kayıt oluşturun. Uzak depoya da göndermek için **Commit & Push…** düğmesini kullanın ve gönderim seçeneğini kontrol edin. Push ekranını iptal ederseniz yerel commit kalır.
 
-Panel dar gelirse üst kenarını yukarı sürükleyin. Tüm komutlara **Ctrl+Shift+P** (macOS’ta **Cmd+Shift+P**) ile açılan komut paletine `CommitPro` yazarak ulaşabilirsiniz.
+Durum çubuğundaki **Commits** düğmesine tıklayın veya **Alt+9** ile geçmişi editör sekmesinde açın. **New commit** ile dosya seçimine, **Commits** ile geçmişe dönün. Dosya adına tıklayınca fark aynı editör grubunda ayrı bir sekmede açılır. Yönetim sekmelerini açık tuttuğunuz sürece seçimleriniz, taslağınız ve geçmiş filtreleriniz korunur.
+
+Daha fazla alan için **Ctrl+B** (macOS’ta **Cmd+B**) ile birincil kenar çubuğunu gizleyebilirsiniz. Tüm komutlara **Ctrl+Shift+P** (macOS’ta **Cmd+Shift+P**) ile açılan komut paletine `CommitPro` yazarak ulaşabilirsiniz.
 
 ## Git komutlarını keşfedin
 
-**CommitPro** veya **Commits** başlığındaki terminal simgesine tıklayın. Komut paletinden **CommitPro: Browse Git Commands…** ile de açabilirsiniz.
+**Commit** veya **Commits** sekmesindeki **Git commands** düğmesine tıklayın. Komut paletinden **CommitPro: Browse Git Commands…** ile de açabilirsiniz.
 
 1. Arama kutusuna bir komut veya görev yazın. Örneğin `git worktree`, `stash` ya da `branches` arayın. **Installed** kurulu araçları, **Pinned** yıldızladığınız komutları gösterir.
 2. Bir komut seçin. Örnek seçeneklerden birine tıklayabilir veya **Arguments** alanına kendi seçeneklerinizi yazabilirsiniz. Örneğin `log` için `--oneline --graph -15` son 15 commit’i gösterir. Boşluk içeren yolları çift tırnak içine alın.
@@ -43,24 +45,24 @@ Model seçtiğinizde paylaşılacak metni inceleyin. **Send excerpt** ile onayla
 | Seçtiğim dosyaların tamamını kaydetmek | **Changelist** | İşaretli dosyaların diskteki son hâlini kullanır. Aynı dosyanın henüz stage edilmemiş satırları da girer. |
 | Yalnızca hazırladığım satırları kaydetmek | **Git Index** | Git’in staging alanını kullanır. Dosya adına tıklayarak hazırlanan içeriği son commit ile karşılaştırabilirsiniz. |
 
-Modu değiştirmek için CommitPro başlığındaki çift ok simgesini veya **Switch Between Changelists and Git Index** komutunu kullanın.
+Modu değiştirmek için **Commit → Changes** yanındaki **Changelist ⇄** veya **Git index ⇄** düğmesini veya **Switch Between Changelists and Git Index** komutunu kullanın.
 
-**Örnek** — Aynı dosyada hem hata düzeltmeniz hem de tamamlanmamış bir denemeniz varsa Git Index moduna geçin. Düzelttiğiniz satırları seçin ve **Stage Selected Lines** komutunu çalıştırın. Paneldeki farkı inceleyip commit edin. Kalan satırlar dosyanızda kalır.
+**Örnek** — Aynı dosyada hem hata düzeltmeniz hem de tamamlanmamış bir denemeniz varsa Git Index moduna geçin. Düzelttiğiniz satırları seçin ve **Stage Selected Lines** komutunu çalıştırın. Açılan sekmedeki farkı inceleyip commit edin. Kalan satırlar dosyanızda kalır.
 
-**İki ayrı iş için** panelde **+ List** ile yeni liste oluşturun. Bir dosyayı açıkken **Move File to Changelist…** ile taşıyın. Yeni takip edilen değişiklikler aktif listeye gelir. Özel listeyi silerseniz dosyaları varsayılan listeye döner.
+**İki ayrı iş için** **Commit** sekmesinde **+ List** ile yeni liste oluşturun. Bir dosyayı açıkken **Move File to Changelist…** ile taşıyın. Yeni takip edilen değişiklikler aktif listeye gelir. Özel listeyi silerseniz dosyaları varsayılan listeye döner.
 
 ## Kısayollar
 
 | İşlem | Windows / Linux | macOS |
 | --- | --- | --- |
-| Commit panelini aç | Alt+0 | Cmd+0 |
-| Paneldeki seçimi commit et | Ctrl+Enter | Cmd+Enter |
+| Commit sekmesini aç | Alt+0 | Cmd+0 |
+| Sekmedeki seçimi commit et | Ctrl+Enter | Cmd+Enter |
 | Commit geçmişini aç | Alt+9 | Cmd+9 |
 | Aktif listeyi veya index’i commit et ve gönder | Ctrl+Alt+K | Cmd+Alt+K |
 | Push seçeneklerini aç | Ctrl+Shift+K | Cmd+Shift+K |
 | Projeyi güncelle | Ctrl+T | Cmd+T |
 
-**Ctrl+Enter** mesaj kutusunda çalışır. **Ctrl+Alt+K** komutu aktif listenin tamamını veya index’i kullanır. Yalnızca işaretlediğiniz dosyaları göndermek için paneldeki **Commit & Push…** düğmesini seçin. Kısayol çakışırsa **Keyboard Shortcuts** içinde `CommitPro` araması yapabilirsiniz.
+**Ctrl+Enter** mesaj kutusunda çalışır. **Ctrl+Alt+K** komutu aktif listenin tamamını veya index’i kullanır. Yalnızca işaretlediğiniz dosyaları göndermek için **Commit** sekmesindeki **Commit & Push…** düğmesini seçin. Kısayol çakışırsa **Keyboard Shortcuts** içinde `CommitPro` araması yapabilirsiniz.
 
 ## Commit öncesi ve sonrası
 
@@ -97,7 +99,7 @@ Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içind
 
 ## Sık karşılaşılan durumlar
 
-- **Panel görünmüyor.** Git projesinin klasörünü açın, **Refresh Commits & Branches** çalıştırın ve **Alt+0** tuşlarına basın.
+- **Commit sekmesi görünmüyor.** Git projesinin klasörünü açın, **Refresh Commits & Branches** çalıştırın ve **Alt+0** tuşlarına basın.
 - **Commit düğmesi kapalı.** Mesajı, seçim sayısını ve çözümlenmemiş çakışmaları kontrol edin. Index modunda önce dosya veya satırları stage edin.
 - **Gönderim başarısız.** **Alt+9** ile son commit’i kontrol edin. Yerelde görünüyorsa uzak bağlantıyı ve erişiminizi düzeltip yalnızca **Push** işlemini tekrarlayın.
 - **Bir işlem korumalı dalda engellendi.** Varsayılan koruma listesi `main`, `master` ve `release/*` dallarını içerir. Değişikliğiniz için yeni bir dal açabilirsiniz.

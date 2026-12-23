@@ -73,7 +73,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	);
 	const worktreeProvider = new WorktreeProvider(gitCli, repoManager);
 
-	// Register Content Providers & the Commits Panel Webview View (`commitPro.logView`)
 	context.subscriptions.push(
 		gitCli,
 		repoManager,
@@ -87,8 +86,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		gitLogView,
 		worktreeProvider,
 		vscode.workspace.registerTextDocumentContentProvider(COMMIT_PRO_ORIG_SCHEME, scmProvider),
-		vscode.window.registerWebviewViewProvider(GitLogViewProvider.viewType, gitLogView),
-		vscode.window.registerWebviewViewProvider(CommitToolViewProvider.viewType, commitToolView),
 		vscode.window.registerTreeDataProvider('commitPro.repositoryView', repoManager),
 		vscode.window.registerTreeDataProvider('commitPro.shelfView', shelfManager),
 		vscode.window.registerTreeDataProvider('commitPro.worktreeView', worktreeProvider)
@@ -266,7 +263,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	// Commit & Push Commands
 	register('commitPro.focusCommitWindow', async () => {
-		await vscode.commands.executeCommand('commitPro.commitToolView.focus');
 		commitToolView.focus();
 	});
 	register('commitPro.commit', (repoRoot?: string) => commitWorkflow.commitInteractive(false, repoRoot));
@@ -298,7 +294,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	// Audit, Blame, History, Shelf & Worktree Commands
 	register('commitPro.focusLogWindow', async (branchFilter?: string, pathFilter?: string) => {
-		await vscode.commands.executeCommand('commitPro.logView.focus');
 		await gitLogView.focusWithFilter(branchFilter, pathFilter);
 	});
 	register('commitPro.toggleAnnotateBlame', () => blameController.toggleAnnotateBlame());
