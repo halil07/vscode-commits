@@ -56,6 +56,21 @@ exports.run = async () => {
 			await command(view + '.focus');
 		}
 		log('Activated ' + vscode.version);
+		const activeGroup = () => vscode.window.tabGroups.activeTabGroup;
+		await command('focusLogWindow');
+		const initialLog = await frameFor('#fSearch');
+		await initialLog.locator('.commit-row').filter({ hasText: 'Initial' }).first().click({ button: 'right' });
+		await initialLog.locator('[data-act="showChanges"]').click();
+		await until(() => activeGroup().activeTab?.label.includes('Initial'), 'initial commit changes');
+		const changes = page.locator('.part.editor');
+		await changes.getByText('example.txt', { exact: true }).first().waitFor();
+		await changes.getByText('.gitignore', { exact: true }).first().waitFor();
+		await changes.getByText('three', { exact: true }).first().waitFor();
+		await page.screenshot({ path: path.join(root, 'changes.png') });
+		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+		await until(() => activeGroup().activeTab?.label === 'Commits', 'back from changes');
+		log('Multi-file commit changes');
+		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
 		fs.appendFileSync(path.join(repo, 'example.txt'), 'last\n');
 		await command('refresh');
 		await command('focusCommitWindow');
@@ -75,7 +90,7 @@ exports.run = async () => {
 		await command('refresh');
 		await panel.waitForFunction(() => !document.querySelector('[data-test-refresh]'));
 		assert.equal(await panel.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Open diff for example.txt');
-		const activeGroup = () => vscode.window.tabGroups.activeTabGroup;
+
 		const checkDiff = async (label, reopen) => {
 			await until(() => activeGroup().activeTab?.input instanceof vscode.TabInputTextDiff, label + ' diff');
 			assert.equal(activeGroup().activeTab.isPreview, false);

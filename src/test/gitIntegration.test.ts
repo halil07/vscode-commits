@@ -31,6 +31,19 @@ describe('Git commit integration', () => {
 		await rm(root, { recursive: true, force: true });
 	});
 
+	it('compares the root against an empty tree and merges against the first parent', async () => {
+		expect(await git.getCommitChangedFiles(root, 'HEAD')).toEqual([{ status: 'A', relativePath: 'base' }]);
+		await run('branch', 'side');
+		await write('base', 'main change');
+		await git.commit(root, options, ['base']);
+		await run('checkout', 'side');
+		await write('new.txt', 'side change');
+		await git.commit(root, options, ['new.txt']);
+		await run('checkout', '-');
+		await run('merge', '--no-edit', 'side');
+		expect(await git.getCommitChangedFiles(root, 'HEAD')).toEqual([{ status: 'A', relativePath: 'new.txt' }]);
+	});
+
 	it('keeps working edits out of an index commit', async () => {
 		await write('base', 'staged');
 		await git.stageFiles(root, ['base']);

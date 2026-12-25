@@ -75,6 +75,8 @@ Modu değiştirmek için **Commit → Changes** yanındaki **Changelist ⇄** ve
 
 **Alt+9 → Commits** görünümünde dal, mesaj, yazar, tarih veya dosya yolu ile arama yapın. Düzenli ifade için `.*` düğmesini açın. **Clear** filtreleri temizler. Bir satır seçtiğinizde sağ tarafta mesajı ve değişen dosyaları görürsünüz. Ayracı sürükleyerek alanı genişletebilirsiniz.
 
+Bir commit’e sağ tıklayıp **Değişiklikleri Göster** (Show Changes) seçeneğini kullanın. VS Code tüm dosya farklarını tek bir sekmede açar. Birleştirme commit’lerinde karşılaştırma ilk ebeveyne göre yapılır.
+
 - Satıra sağ tıklayarak etiket veya dal oluşturabilir, cherry-pick yapabilir ya da commit’in tüm farkını açabilirsiniz.
 - Editörde **Annotate with Git Blame** satırların yazarını gösterir. Aynı komutla kapatabilirsiniz. Belirli satırları seçip **Show History for Selection** ile geçmişlerini inceleyin.
 - **Console** sekmesi son Git komutlarını ve çıkış kodlarını gösterir. Bir hata bildirimi paylaşırken özel dosya yollarını, uzak depo adreslerini ve kişisel bilgileri gizleyin.

@@ -708,21 +708,18 @@ export class GitCliService implements vscode.Disposable {
 	public async getCommitChangedFiles(repoRoot: string, commitHash: string): Promise<CommitFileDelta[]> {
 		const { stdout } = await this.execGit(
 			repoRoot,
-			['diff-tree', '--no-commit-id', '--name-status', '-z', '-M', '-r', '-m', '--root', commitHash],
-			{ allowNonZeroExit: true }
+			['diff-tree', '--no-commit-id', '--name-status', '-z', '-M', '-r', '--diff-merges=first-parent', '--root', commitHash, '--']
 		);
 
 		const deltas: CommitFileDelta[] = [];
-		const seen = new Set<string>();
 		const fields = stdout.split('\0').values();
 		for (const status of fields) {
 			const original = fields.next().value;
 			const moved = /^[RC]/.test(status);
 			const relativePath = moved ? fields.next().value : original;
-			if (!relativePath || seen.has(relativePath)) {
+			if (!relativePath) {
 				continue;
 			}
-			seen.add(relativePath);
 			deltas.push({ status, relativePath, oldRelativePath: moved ? original : undefined });
 		}
 		return deltas;
