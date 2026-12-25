@@ -102,7 +102,7 @@ export class GitLogViewProvider implements vscode.Disposable {
 
 				case 'selectCommit': {
 					const [files, fullMessage] = await Promise.all([
-						this.gitCli.getCommitChangedFiles(repo.rootPath, msg.hash as string),
+						this.gitCli.getCommitChangedFiles(repo.rootPath, msg.hash as string).catch(() => []),
 						this.gitCli.getCommitMessage(repo.rootPath, msg.hash as string)
 					]);
 					if (this.view !== panel) { return; }
@@ -300,6 +300,26 @@ export class GitLogViewProvider implements vscode.Disposable {
 		const shortSha = commitHash.slice(0, 7);
 
 		switch (action) {
+			case 'showChanges': {
+				try {
+					const files = await this.gitCli.getCommitChangedFiles(repoRoot, commitHash);
+					if (!files.length) {
+						void vscode.window.showInformationMessage(`No file changes in commit ${shortSha}.`);
+						break;
+					}
+					const resources = files.map(({ relativePath, oldRelativePath, status }) => [
+						vscode.Uri.file(path.join(repoRoot, relativePath)),
+						status === 'A' ? undefined : this.scmProvider.createRevisionUri(repoRoot, oldRelativePath ?? relativePath, `${commitHash}~1`),
+						status === 'D' ? undefined : this.scmProvider.createRevisionUri(repoRoot, relativePath, commitHash)
+					]);
+					const title = commitSubject ? `${shortSha} — ${commitSubject}` : shortSha;
+					await vscode.commands.executeCommand('vscode.changes', title, resources);
+				} catch (error) {
+					void vscode.window.showErrorMessage(`Could not show changes for ${shortSha}: ${error}`);
+				}
+				break;
+			}
+
 			case 'checkoutRevision': {
 				const confirm = await vscode.window.showWarningMessage(
 					`Checkout revision ${shortSha}? This will put the repository in Detached HEAD state.`,
@@ -1039,7 +1059,11 @@ export class GitLogViewProvider implements vscode.Disposable {
 		position: fixed;
 		display: none;
 		z-index: 9999;
-		min-width: 255px;
+		width: max-content;
+		max-width: calc(100vw - 16px);
+		max-height: calc(100vh - 16px);
+		overflow-y: auto;
+		overscroll-behavior: contain;
 		background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
 		color: var(--vscode-menu-foreground, var(--vscode-foreground, #cccccc));
 		border: 1px solid var(--vscode-menu-border, var(--vscode-panel-border, #454545));
@@ -1068,9 +1092,11 @@ export class GitLogViewProvider implements vscode.Disposable {
 		padding: 5px 10px;
 		border-radius: 4px;
 		cursor: pointer;
-		display: flex;
+		display: grid;
+		grid-template-columns: 16px minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 9px;
+		column-gap: 10px;
+		overflow-wrap: anywhere;
 		font-size: 12px;
 	}
 	.ctx-item:hover {
@@ -1085,15 +1111,18 @@ export class GitLogViewProvider implements vscode.Disposable {
 		color: #ffa198;
 	}
 	.ctx-icon {
-		width: 15px;
 		text-align: center;
 		font-size: 12px;
 		opacity: 0.85;
 	}
 	.ctx-hint {
-		margin-left: auto;
+		white-space: nowrap;
 		font-size: 10.5px;
 		opacity: 0.55;
+	}
+	@media (max-width: 360px) {
+		.ctx-hint { display: none; }
+		.ctx-item { grid-template-columns: 16px minmax(0, 1fr); }
 	}
 	.ctx-sep {
 		height: 1px;
@@ -1230,6 +1259,8 @@ export class GitLogViewProvider implements vscode.Disposable {
 	<!-- Commit Right-Click Context Menu -->
 	<div class="context-menu" id="commitContextMenu">
 		<div class="ctx-header" id="ctxMenuHeader">Commit</div>
+		<div class="ctx-item" data-act="showChanges"><span class="ctx-icon">±</span><span>${vscode.env.language === 'tr' ? 'Değişiklikleri Göster' : 'Show Changes'}</span></div>
+		<div class="ctx-sep"></div>
 		<div class="ctx-item" data-act="checkoutRevision"><span class="ctx-icon">↱</span><span>Checkout Revision</span><span class="ctx-hint">Detached HEAD</span></div>
 		<div class="ctx-item" data-act="newBranchFromCommit"><span class="ctx-icon">⎇</span><span>New Branch from Here...</span><span class="ctx-hint">checkout -b</span></div>
 		<div class="ctx-item" data-act="tag"><span class="ctx-icon">🏷</span><span>New Tag at Commit...</span><span class="ctx-hint">git tag</span></div>
@@ -1238,7 +1269,7 @@ export class GitLogViewProvider implements vscode.Disposable {
 		<div class="ctx-item" data-act="rewordCommit"><span class="ctx-icon">✎</span><span>Edit Commit Message (Reword)...</span></div>
 		<div class="ctx-item" data-act="interactiveRebase"><span class="ctx-icon">⇄</span><span>Interactively Rebase from Here...</span><span class="ctx-hint">rebase -i</span></div>
 		<div class="ctx-item" data-act="revert"><span class="ctx-icon">↶</span><span>Revert Commit</span><span class="ctx-hint">git revert</span></div>
-		<div class="ctx-item" data-act="undoCommit"><span class="ctx-icon">Undo</span><span>Undo Last Commit (Soft Reset)</span><span class="ctx-hint">HEAD~1</span></div>
+		<div class="ctx-item" data-act="undoCommit"><span class="ctx-icon">↩</span><span>Undo Last Commit (Soft Reset)</span><span class="ctx-hint">HEAD~1</span></div>
 		<div class="ctx-sep"></div>
 		<div class="ctx-item danger" data-act="reset"><span class="ctx-icon">↺</span><span>Reset Current Branch to Here...</span><span class="ctx-hint">Soft/Mixed/Hard</span></div>
 		<div class="ctx-item danger" data-act="dropCommit"><span class="ctx-icon">🗑</span><span>Drop Commit</span></div>
@@ -1441,8 +1472,9 @@ export class GitLogViewProvider implements vscode.Disposable {
 			menuEl.style.display = 'block';
 			const w = menuEl.offsetWidth || 260;
 			const h = menuEl.offsetHeight || 340;
-			const left = Math.min(clientX, Math.max(8, window.innerWidth - w - 8));
-			const top = Math.min(clientY, Math.max(8, window.innerHeight - h - 8));
+			menuEl.scrollTop = 0;
+			const left = Math.max(8, Math.min(clientX, window.innerWidth - w - 8));
+			const top = Math.max(8, Math.min(clientY, window.innerHeight - h - 8));
 			menuEl.style.left = left + 'px';
 			menuEl.style.top = top + 'px';
 		}

@@ -320,6 +320,22 @@ describe('ProtectedBranchGuard, ShelfManager, BlameAnnotationController, GitLogV
 		await logViewProvider.focusWithFilter('feature/work', 'src/a.ts');
 
 		const sha = '1111222233334444555566667777888899990000';
+		expect(mockWebviewView.webview.html).toContain('data-act="showChanges"');
+		vi.mocked(gitCli.getCommitChangedFiles).mockResolvedValueOnce([
+			{ status: 'A', relativePath: 'new.ts' },
+			{ status: 'D', relativePath: 'deleted.ts' },
+			{ status: 'R095', oldRelativePath: 'old.ts', relativePath: 'renamed.ts' },
+			{ status: 'M', relativePath: 'a.ts' }
+		]);
+		msgEmitter.fire({ type: 'commitAction', action: 'showChanges', hash: sha, subject: 'review' });
+		const before = (file: string) => scmProvider.createRevisionUri('/repo', file, sha + '~1');
+		const after = (file: string) => scmProvider.createRevisionUri('/repo', file, sha);
+		await vi.waitFor(() => expect(vscode.commands.executeCommand).toHaveBeenCalledWith('vscode.changes', '1111222 — review', [
+			[expect.any(vscode.Uri), undefined, after('new.ts')],
+			[expect.any(vscode.Uri), before('deleted.ts'), undefined],
+			[expect.any(vscode.Uri), before('old.ts'), after('renamed.ts')],
+			[expect.any(vscode.Uri), before('a.ts'), after('a.ts')]
+		]));
 		msgEmitter.fire({ type: 'applyFilter', branch: 'ALL', searchPattern: 'feat' });
 		msgEmitter.fire({ type: 'selectCommit', hash: sha, subject: 'feat: initial' });
 		msgEmitter.fire({ type: 'openCommitFileDiff', hash: sha, relativePath: 'src/a.ts' });
