@@ -1,6 +1,6 @@
 ![CommitLoom — Git graph and changelists for VS Code](docs/images/commitloom.png)
 
-[**Download VSIX**](https://github.com/halil07/vscode-commits/releases/latest) · [Install](#install) · [Türkçe kullanım rehberi](README.tr.md) · [Report an issue](https://github.com/halil07/vscode-commits/issues)
+[**Download VSIX**](https://github.com/halil07/vscode-commits/releases/latest) · [Install](#install) · [Documentation (Türkçe)](https://halil07.github.io/vscode-commits/) · [Türkçe kullanım rehberi](README.tr.md) · [Report an issue](https://github.com/halil07/vscode-commits/issues)
 
 # One file, two changes. Commit just the fix.
 
