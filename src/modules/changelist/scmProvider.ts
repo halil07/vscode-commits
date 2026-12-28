@@ -53,7 +53,7 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 		const next: StagingMode = current === 'changelist' ? 'index' : 'changelist';
 		await config.update('stagingMode', next, vscode.ConfigurationTarget.Workspace);
 		vscode.window.setStatusBarMessage(
-			next === 'changelist' ? '$(check) CommitPro · Changelists' : '$(check) CommitPro · Git Index', 3500
+			next === 'changelist' ? '$(check) CommitLoom · Changelists' : '$(check) CommitLoom · Git Index', 3500
 		);
 		await this.syncAllRepositories();
 	}

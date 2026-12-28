@@ -21,7 +21,7 @@ import { registerNativeIntegrations } from './modules/integrations/nativeIntegra
 
 /**
  * Extension Entry Point (Composition Root).
- * Wires all CommitPro VCS modules using Clean Code Dependency Injection.
+ * Wires all CommitLoom VCS modules using Clean Code Dependency Injection.
  */
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
 	// 1. Core Infrastructure

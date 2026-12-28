@@ -1,118 +1,83 @@
-# CommitPro · VS Code için Git araçları
+![CommitLoom — Git graph and changelists for VS Code](docs/images/commitloom.png)
 
-Bir dosyadaki değişikliklerin yalnızca bir bölümünü göndermek, iki ayrı işi birbirine karıştırmadan saklamak veya bir satırın neden değiştiğini görmek için CommitPro’yu kullanabilirsiniz.
+[**Download VSIX**](https://github.com/halil07/vscode-commits/releases/latest) · [Install](#install) · [Türkçe kullanım rehberi](README.tr.md) · [Report an issue](https://github.com/halil07/vscode-commits/issues)
 
-## İlk kullanım
+# One file, two changes. Commit just the fix.
 
-Bilgisayarınızda Git kurulu olmalı. VS Code’da bir Git projesinin klasörünü açın. Elinizde bir `.vsix` dosyası varsa **Extensions → … → Install from VSIX…** ile yükleyin.
+You fixed a search bug halfway through a refactor. Both edits are in the same file. **CommitLoom** lets you stage the fix, review exactly what goes into Git, and leave the refactor open in your editor.
 
-1. **Alt+0** ile editör alanında **Commit** sekmesini açın. Başlıkta doğru depo ve dalın göründüğünü kontrol edin.
-2. Değişiklikleri incelemek için bir dosya adına tıklayın. Commit’e girecek dosyaları işaretleyin. Yeni dosyalar başlangıçta seçili değildir.
-3. İlk satıra kısa bir özet yazın. Sayaç ilk satırı ölçer. 72 karakter bir öneridir. İsterseniz alt satırlara açıklama ekleyin.
-4. **Commit** ile yerel kayıt oluşturun. Uzak depoya da göndermek için **Commit & Push…** düğmesini kullanın ve gönderim seçeneğini kontrol edin. Push ekranını iptal ederseniz yerel commit kalır.
+Press **Alt+0** to prepare a commit. Press **Alt+9** to follow it through your branches. On macOS, use **⌘0** and **⌘9**.
 
-Durum çubuğundaki **Commits** düğmesine tıklayın veya **Alt+9** ile geçmişi editör sekmesinde açın. **New commit** ile dosya seçimine, **Commits** ile geçmişe dönün. Dosya adına tıklayınca fark aynı editör grubunda ayrı bir sekmede açılır. Yönetim sekmelerini açık tuttuğunuz sürece seçimleriniz, taslağınız ve geçmiş filtreleriniz korunur.
+![CommitLoom’s Git graph showing a search feature, merged branches, a release tag and the files in the selected commit](docs/images/history.png)
 
-Daha fazla alan için **Ctrl+B** (macOS’ta **Cmd+B**) ile birincil kenar çubuğunu gizleyebilirsiniz. Tüm komutlara **Ctrl+Shift+P** (macOS’ta **Cmd+Shift+P**) ile açılan komut paletine `CommitPro` yazarak ulaşabilirsiniz.
+## Install
 
-Birden fazla depo varsa **Commit** panelinin üstündeki listeden depoyu seçin. Dosyaları düz liste veya klasör ağacı halinde görüntüleyebilirsiniz. Mesaj taslakları için `commitPro.draftStyle` ayarında kısa başlık (`subject`), Conventional Commit (`conventional`) veya açıklamalı mesaj (`detailed`) seçin.
+You need Git on your PATH and VS Code 1.100 or later.
 
-## Git komutlarını keşfedin
+1. Download the `.vsix` file under **Assets** on the [latest release](https://github.com/halil07/vscode-commits/releases/latest).
+2. In VS Code, open **Extensions → … → Install from VSIX…** and select the file.
+3. Open a Git repository. Run **CommitLoom** commands from the Command Palette or open **Commits** in the status bar.
 
-**Commit** veya **Commits** sekmesindeki **Git commands** düğmesine tıklayın. Komut paletinden **CommitPro: Browse Git Commands…** ile de açabilirsiniz.
+Upgrading from **CommitPro**? The extension ID is still `HalilCeyhan.commit-pro`. Your `commitPro.*` settings, shortcuts and saved changelists carry over.
 
-1. Arama kutusuna bir komut veya görev yazın. Örneğin `git worktree`, `stash` ya da `branches` arayın. **Installed** kurulu araçları, **Pinned** yıldızladığınız komutları gösterir.
-2. Bir komut seçin. Örnek seçeneklerden birine tıklayabilir veya **Arguments** alanına kendi seçeneklerinizi yazabilirsiniz. Örneğin `log` için `--oneline --graph -15` son 15 commit’i gösterir. Boşluk içeren yolları çift tırnak içine alın.
-3. Önizlemede komutu ve üstteki çalışma klasörünü kontrol edin. **Review & run… → Run Git** ile onaylayın. Çıktı ve Git’in soruları VS Code terminalinde görünür.
+## Choose exactly what to commit
 
-[Git’in resmî komut listesi](https://git-scm.com/docs/git#_git_commands) ve bilgisayarınızda bulunan ek araçlar birlikte gösterilir. **Unavailable** etiketi, aracın yerel Git kurulumunda algılanmadığını belirtir. **Git reference** ile belgelere ulaşabilirsiniz. Bazı yardımcılar özel girdi veya ek programlar gerektirir.
-
-Komutlar doğrudan Git’e iletilir. Kabuk yönlendirmeleri ve boru operatörleri için normal terminali kullanın. Parolaları ve erişim anahtarlarını seçeneklere yazmayın. Özellikle `reset`, `clean` ve düşük seviyeli komutları çalıştırmadan önce hedefi kontrol edin. Eklentinin dal koruması tüm Git yollarını kapsamaz. Paylaşılan dallarda sunucu tarafı koruma kurallarını da kullanın.
-
-## Commit mesajı önerisi alın
-
-Dosyaları seçtikten sonra mesaj kutusunun üstündeki **✦ Draft** düğmesine tıklayın.
-
-- **Local summary** dosya adları ve Git durumlarından çevrimdışı bir başlık önerir.
-- **VS Code language model** kurulu bir model sağlayıcısını kullanır. VS Code izin veya oturum açma isteyebilir. Model bulunamazsa yerel özet önerilir.
-
-Model seçtiğinizde paylaşılacak metni inceleyin. **Send excerpt** ile onaylamadan değişiklikler modele gönderilmez. Index modunda hazırlanan fark, Changelist modunda seçilen çalışma dosyaları temel alınır. Takip edilmeyen dosyaların yalnızca adları eklenir. Uzun farklar kısaltılır. Bazı hassas dosya adları otomatik çıkarılsa da paylaşmadan önce gizli bilgileri kontrol edin.
-
-**Use message** öneriyi mesaj kutusuna aktarır. **Dismiss** mevcut taslağınızı korur. Commit’i siz başlatırsınız.
-
-## Hangi değişiklikler commit edilir?
-
-| Amacınız | Kullanacağınız mod | Nasıl çalışır? |
+| Your changes | Choose | What goes into Git |
 | --- | --- | --- |
-| Seçtiğim dosyaların tamamını kaydetmek | **Changelist** | İşaretli dosyaların diskteki son hâlini kullanır. Aynı dosyanın henüz stage edilmemiş satırları da girer. |
-| Yalnızca hazırladığım satırları kaydetmek | **Git Index** | Git’in staging alanını kullanır. Dosya adına tıklayarak hazırlanan içeriği son commit ile karşılaştırabilirsiniz. |
+| The fix and the refactor share a file | **Git Index** | All staged changes, including any lines you staged earlier |
+| The fix spans several complete files | **Changelist** | The current on-disk contents of each checked file, including unstaged lines |
 
-Modu değiştirmek için **Commit → Changes** yanındaki **Changelist ⇄** veya **Git index ⇄** düğmesini veya **Switch Between Changelists and Git Index** komutunu kullanın.
+To try the first case, open **Commit**, switch to **Git Index**, select the fixed lines in the editor and run **CommitLoom: Stage Selected Lines**. Click the file in the panel to review the staged diff. Check the other staged files, write a message and press **Ctrl+Enter** or **⌘Enter**.
 
-**Örnek** — Aynı dosyada hem hata düzeltmeniz hem de tamamlanmamış bir denemeniz varsa Git Index moduna geçin. Düzelttiğiniz satırları seçin ve **Stage Selected Lines** komutunu çalıştırın. Açılan sekmedeki farkı inceleyip commit edin. Kalan satırlar dosyanızda kalır.
+For the second case, use **+ List** to group related files. In this example the search changes are ready, while the README and keyboard shortcuts can wait.
 
-**İki ayrı iş için** **Commit** sekmesinde **+ List** ile yeni liste oluşturun. Bir dosyayı açıkken **Move File to Changelist…** ile taşıyın. Yeni takip edilen değişiklikler aktif listeye gelir. Özel listeyi silerseniz dosyaları varsayılan listeye döner.
+![Commit panel with search files selected, documentation left out and local pre-commit checks enabled](docs/images/commit.png)
 
-## Kısayollar
+## Find the change that caused a regression
 
-| İşlem | Windows / Linux | macOS |
-| --- | --- | --- |
-| Commit sekmesini aç | Alt+0 | Cmd+0 |
-| Sekmedeki seçimi commit et | Ctrl+Enter | Cmd+Enter |
-| Commit geçmişini aç | Alt+9 | Cmd+9 |
-| Aktif listeyi veya index’i commit et ve gönder | Ctrl+Alt+K | Cmd+Alt+K |
-| Push seçeneklerini aç | Ctrl+Shift+K | Cmd+Shift+K |
-| Projeyi güncelle | Ctrl+T | Cmd+T |
+Suppose nearby places suddenly appear in the wrong order. Open **Commits** and search for `nearbyBonus` with **-S** to find when the identifier appeared or disappeared. If the name stayed the same but the value changed, try **-G** with `nearbyBonus.*=`.
 
-**Ctrl+Enter** mesaj kutusunda çalışır. **Ctrl+Alt+K** komutu aktif listenin tamamını veya index’i kullanır. Yalnızca işaretlediğiniz dosyaları göndermek için **Commit** sekmesindeki **Commit & Push…** düğmesini seçin. Kısayol çakışırsa **Keyboard Shortcuts** içinde `CommitPro` araması yapabilirsiniz.
+- Click a commit to inspect its files. Right-click and choose **Show Changes** to review the full diff in one tab.
+- Use **Bisect** to narrow a regression down to one commit when you know a working and a broken revision.
+- After a reset or rebase, look in **Reflog**. Use **+Branch** to keep a previous revision while you investigate.
 
-## Commit öncesi ve sonrası
+## Resolve a conflict without losing either change
 
-- **Commit options** bölümünde yazar bilgisi, Sign-off, GPG imzası ve Git hook seçeneklerini bulabilirsiniz. Sign-off mesaja bir satır ekler. GPG imzası için Git’in kullanabildiği bir imzalama anahtarı gerekir.
-- **Pre-commit checks** bölümünde biçimlendirme, import düzenleme, hata analizi ve TODO/FIXME taramasını seçebilirsiniz. Index modunda biçimlendirme ve import düzenleme kapalıdır. Hata analizi VS Code tanılarını kullanır. TODO ve gizli bilgi taramaları Index modunda stage edilmiş içeriği, Changelist modunda çalışma dosyalarını okur.
-- **Secret Scanner** olası erişim anahtarlarını yerelde arar. Editördeki uyarılar yazarken güncellenir. Commit öncesinde uyarı alırsanız içeriği gözden geçirin. `commitPro.qualityGates.checkSecrets` varsayılan olarak açıktır. `commitPro.qualityGates.todoDiffOnly` yalnızca TODO/FIXME taramasını eklenen satırlarla sınırlar.
-- **Use last message** önceki mesajı kutuya getirir. **Amend** son commit’i değiştirir. Yalnızca mesajı düzeltmek için Changelist modunda tüm dosya seçimlerini kaldırın, Amend’i işaretleyin ve yeni mesajı yazın.
-- **Undo Last Commit** son commit’i geri alır, değişiklikleri staging alanında bırakır. Paylaşılmış geçmişi değiştirmeden bir commit’in etkisini geri almak için geçmişte **Revert Commit** kullanın.
+One branch raises the result limit to **20**. Another raises the nearby bonus to **5**. Accepting either side wholesale would lose part of the change.
 
-## Bir değişikliğin izini sürün
+Open **Resolve Conflicts in 3-Pane Merge Editor…**. Compare your version on the left with the incoming version on the right. Choose a side for the conflict, then edit the center to keep both values. Review the result before **Apply Changes & Mark Resolved** stages the file.
 
-**Reflog** sekmesinde önceki HEAD konumlarını görebilir, **+Branch** ile bir kayıttan yeni dal oluşturabilirsiniz. Değişikliğin nerede yapıldığını bulmak için metin sayısındaki değişimi (`-S`) veya değişen satırlardaki düzenli ifadeyi (`-G`) arayın. **Bisect** ile hatalı ve çalışan sürümler arasındaki commit’leri sınayabilirsiniz. Etkin satırın yazarını gizlemek için `commitPro.inlineBlame.enabled` ayarını kapatın.
+![Three-pane merge in ranking.ts showing different result limits and nearby bonuses around an editable center](docs/images/merge.png)
 
-**Alt+9 → Commits** görünümünde dal, mesaj, yazar, tarih veya dosya yolu ile arama yapın. Düzenli ifade için `.*` düğmesini açın. **Clear** filtreleri temizler. Bir satır seçtiğinizde sağ tarafta mesajı ve değişen dosyaları görürsünüz. Ayracı sürükleyerek alanı genişletebilirsiniz.
+## Switch tasks and keep your place
 
-Bir commit’e sağ tıklayıp **Değişiklikleri Göster** (Show Changes) seçeneğini kullanın. VS Code tüm dosya farklarını tek bir sekmede açar. Birleştirme commit’lerinde karşılaştırma ilk ebeveyne göre yapılır.
-
-- Satıra sağ tıklayarak etiket veya dal oluşturabilir, cherry-pick yapabilir ya da commit’in tüm farkını açabilirsiniz.
-- Editörde **Annotate with Git Blame** satırların yazarını gösterir. Aynı komutla kapatabilirsiniz. Belirli satırları seçip **Show History for Selection** ile geçmişlerini inceleyin.
-- **Console** sekmesi son Git komutlarını ve çıkış kodlarını gösterir. Bir hata bildirimi paylaşırken özel dosya yollarını, uzak depo adreslerini ve kişisel bilgileri gizleyin.
-
-## Dal değiştirme ve ekip çalışması
-
-Durum çubuğundaki dal adına tıklayın. **↓** alınacak, **↑** gönderilecek commit sayısını gösterir. **Fetch** uzak bilgileri yeniler. **Update Project** ile gelen değişiklikleri merge veya rebase kullanarak birleştirebilirsiniz. **Reset** yerel değişiklikleri ve gönderilmemiş commit’leri kaybettirebilir.
-
-Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içindeki eşzamanlı dal yönetimini kontrol edin. Açıkken bazı dal ve güncelleme işlemleri tüm kayıtlı depolara uygulanır. **Repositories & Submodules** bölümünden depoları, uzak bağlantıları ve alt modülleri inceleyebilirsiniz.
-
-Birden fazla uzak bağlantı varsa **Push** ekranında hedefleri işaretleyin. Hedef adlarını kontrol edip gönderim türünü seçin. Gönderimler sırayla yapılır. Bir hedefte hata olursa işlem durur ve önceki başarılı gönderimler korunur. Çoklu gönderim dalın takip ettiği uzak dalı değiştirmez.
-
-**Çakışma olduğunda** dosyayı açıp **Resolve Conflicts in 3-Pane Merge Editor…** komutunu çalıştırın. Sol tarafta yerel, sağ tarafta gelen sürüm, ortada kaydedilecek sonuç görünür. Önce **Magic Wand** ile çakışmayan değişiklikleri uygulayın. Sonra her bölge için bir tarafı veya ikisini seçin. Elle düzenlemelerinizi en son yapın. Sonucu inceleyip **Apply Changes & Mark Resolved** ile stage edin. Tüm çakışmalar çözüldüğünde merge commit’ini Git Index modunda tamamlayın.
-
-**Interactive Rebase** yakın geçmişteki doğrusal commit’leri sıralamak, mesaj değiştirmek veya birleştirmek içindir. En eski commit üsttedir. **Squash** önceki commit ile birleştirir, **Fixup** birleştirirken ikinci mesajı atar, **Drop** commit’i çıkarır. **Edit** işlemi duraklatır. Düzenlemeyi tamamladıktan sonra VS Code’un Git komutlarıyla rebase’e devam edin veya iptal edin.
-
-## Yarım kalan işi saklayın
-
-| Araç | Ne zaman kullanılır? |
+| When you need to… | Try this |
 | --- | --- |
-| **Shelve Changes…** | Aktif listedeki takip edilen dosyaları yama olarak saklamak için. Yamalar `.vscode/commit-pro/shelf/` altında tutulur. Özel içerik varsa bu klasörü paylaşmayın. **Unshelve Changes…** ile geri uygulayın. |
-| **Stash Changes…** | Değişiklikleri Git stash’e almak için. **Apply Stash (Keep)…** kaydı korur. **Pop Stash…** başarıyla uyguladığı kaydı kaldırır. **Create Branch from Stash…** ile ayrı bir dal açabilirsiniz. |
-| **New Git Worktree…** | Başka bir dalı ayrı bir klasörde açmak için. `.env.local` ve `.worktreeinclude` dosyasında listelenen dosyalar yeni klasöre kopyalanabilir. |
+| Review another branch while your edits stay open | Click the branch name in the status bar and choose **New Worktree**. |
+| Put a change aside | Preview a shelf patch or stash. **Apply Stash (Keep)** retains the entry. **Pop Stash** removes it after a successful apply. |
+| Clean up a review fix | Create a **Fixup** commit, then use **Autosquash** on an unpublished branch. Rebase rewrites history. |
+| Recall an unfamiliar Git command | Open **Git commands**, choose an example and review the arguments before running it. Pin commands you use often. |
 
-`commitPro.shelfStorageLocation` ayarını `extensionStorage` yaparak yeni yamaları VS Code’un çalışma alanına özel eklenti deposunda saklayabilirsiniz. VS Code sürümünüz Timeline sağlayıcısını desteklemiyorsa **Shelf & Stashes** görünümünden kayıtları açabilirsiniz.
+![Branch picker with worktree, tag and branch actions in the Atlas example repository](docs/images/branches.png)
 
-## Sık karşılaşılan durumlar
+## Local checks and optional AI
 
-- **Commit sekmesi görünmüyor.** Git projesinin klasörünü açın, **Refresh Commits & Branches** çalıştırın ve **Alt+0** tuşlarına basın.
-- **Commit düğmesi kapalı.** Mesajı, seçim sayısını ve çözümlenmemiş çakışmaları kontrol edin. Index modunda önce dosya veya satırları stage edin.
-- **Gönderim başarısız.** **Alt+9** ile son commit’i kontrol edin. Yerelde görünüyorsa uzak bağlantıyı ve erişiminizi düzeltip yalnızca **Push** işlemini tekrarlayın.
-- **Bir işlem korumalı dalda engellendi.** Varsayılan koruma listesi `main`, `master` ve `release/*` dallarını içerir. Değişikliğiniz için yeni bir dal açabilirsiniz.
+**Local summary** drafts a message from filenames and Git status. The offline secret scanner flags common credential patterns as you type and before a commit. In Git Index mode, secret and TODO checks read staged content. Always review the diff, since pattern checks can miss secrets.
 
-VS Code ayarlarında `@ext:HalilCeyhan.commit-pro` aramasıyla varsayılan modu, kontrolleri, korumalı dalları ve otomatik fetch aralığını düzenleyebilirsiniz. Otomatik fetch’i kapatmak için aralığı `0` yapın. Kısıtlı modda otomatik fetch çalışmaz. Çalışma alanına güven verdiğinizde zamanlayıcı ayarladığınız aralıkla başlar.
+**VS Code language model** drafts and conflict explanations are optional. Review the excerpt and the selected provider before choosing **Send excerpt**. These features require a trusted workspace and a compatible model. You can use the Git tools without an AI account.
+
+## Develop and test
+
+Use Node.js 22 or 24 and pnpm 10. Run `pnpm install --frozen-lockfile` and `pnpm run compile`, then press **F5** in VS Code to launch the extension in a development window.
+
+| Command | What it checks or creates |
+| --- | --- |
+| `pnpm run lint` | ESLint checks |
+| `pnpm run test:coverage` | Vitest suites, including real temporary Git repositories |
+| `pnpm run test:e2e` | A separate VS Code profile, local Git remotes and a temporary GPG key for signing tests |
+| `pnpm run screenshots` | Rebuilds the four screenshots in `docs/images` using a disposable Atlas repository |
+| `pnpm run package` | An installable VSIX |
+
+Desktop tests require a graphical display and GPG. Set `VSCODE_PATH` to use a specific VS Code executable. The [desktop workflow](.github/workflows/vscode-e2e.yml) includes Linux and macOS setup.
+
+[MIT license](LICENSE) · [Source](https://github.com/halil07/vscode-commits) · [Feedback and bugs](https://github.com/halil07/vscode-commits/issues)

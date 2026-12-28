@@ -101,7 +101,7 @@ export class CommitWorkflowService {
 				await this.protectedBranchGuard.pushInteractive(repoRoot);
 			} else {
 				vscode.window.setStatusBarMessage(
-					'$(check) CommitPro · ' + (options.amend ? 'Amended last commit' : 'Committed ' + filesToCommit.length + ' file(s)'), 4500
+					'$(check) CommitLoom · ' + (options.amend ? 'Amended last commit' : 'Committed ' + filesToCommit.length + ' file(s)'), 4500
 				);
 			}
 			return true;

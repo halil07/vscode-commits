@@ -119,7 +119,7 @@ export class GitCommandsPanel {
 			{ type: 'commitPro.git', name, invocation },
 			vscode.TaskScope.Workspace,
 			'git ' + name,
-			'CommitPro',
+			'CommitLoom',
 			new vscode.ProcessExecution('git', [name, ...args], { cwd: root }),
 			[]
 		);

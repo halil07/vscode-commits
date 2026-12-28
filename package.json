@@ -1,8 +1,25 @@
 {
   "name": "commit-pro",
-  "displayName": "Advanced Git Commits Panel",
-  "description": "Explore Git commands, draft commit messages with an optional VS Code language model, review history, resolve conflicts and manage worktrees.",
-  "version": "1.0.6",
+  "displayName": "CommitLoom — Git Graph & Changelists",
+  "description": "Split changes into focused commits, trace code through a Git graph, and resolve merge conflicts in three panes. Includes inline blame, reflog and optional AI drafts.",
+  "version": "1.1.0",
+  "icon": "resources/commitloom.png",
+  "galleryBanner": {
+    "color": "#10182B",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/halil07/vscode-commits.git"
+  },
+  "homepage": "https://github.com/halil07/vscode-commits#readme",
+  "bugs": {
+    "url": "https://github.com/halil07/vscode-commits/issues"
+  },
+  "keywords": [
+    "git", "git graph", "changelists", "git history", "merge conflicts",
+    "git blame", "staging", "rebase", "worktree", "commit message"
+  ],
   "publisher": "HalilCeyhan",
   "license": "MIT",
   "engines": {
@@ -125,28 +142,44 @@
     "walkthroughs": [
       {
         "id": "commitPro.gettingStarted",
-        "title": "Get Started with CommitPro",
-        "description": "Master Changelists, visual DAG history, 3-Pane Conflict Resolution, and AI-assisted commits.",
+        "title": "Get Started with CommitLoom",
+        "description": "Split a change into commits, trace its history and resolve a merge in VS Code.",
         "steps": [
           {
             "id": "commitPro.step.commit",
-            "title": "Open the Non-Modal Commit Editor (Alt+0)",
-            "description": "Stage files by Changelist or Git Index, use Conventional Commit chips, run offline Secret Scanning, and draft commit messages.\n[Open Commit Editor](command:commitPro.focusCommitWindow)"
+            "title": "Choose what to commit (Alt+0)",
+            "description": "Pick files for a changelist or switch to Git Index for staged lines. Review the diff before you commit.\n[Open Commit Editor](command:commitPro.focusCommitWindow)",
+            "media": {
+              "image": "docs/images/commit.png",
+              "altText": "Selected files, commit message and local pre-commit checks"
+            }
           },
           {
             "id": "commitPro.step.log",
-            "title": "Explore Visual DAG History & Reflog (Alt+9)",
-            "description": "Filter by branch, author, path, or Pickaxe diff (-S/-G), compare any two commits in Multi-Diff, and recover lost work from Reflog.\n[Open Commits Panel](command:commitPro.focusLogWindow)"
+            "title": "Trace a change in the Git graph (Alt+9)",
+            "description": "Select a commit to inspect its files. Search for a code change with -S or -G, or open Reflog to find an earlier HEAD.\n[Open Commits Panel](command:commitPro.focusLogWindow)",
+            "media": {
+              "image": "docs/images/history.png",
+              "altText": "Branch graph and the files changed by a search feature"
+            }
           },
           {
             "id": "commitPro.step.branches",
             "title": "Switch Branches with Smart Checkout & Tags",
-            "description": "Click the branch widget in the status bar to compare branches, manage tags, or auto-stash on dirty checkouts.\n[Open Branches Popup](command:commitPro.showBranchesPopup)"
+            "description": "Choose a branch to compare it with your current work. Use a worktree to open another branch in its own directory.\n[Open Branches Popup](command:commitPro.showBranchesPopup)",
+            "media": {
+              "image": "docs/images/branches.png",
+              "altText": "Branch picker with local branches and worktree actions"
+            }
           },
           {
             "id": "commitPro.step.merge",
             "title": "Resolve Conflicts in the 3-Pane Merge Editor",
-            "description": "Apply non-conflicting deltas with Magic Wand, navigate conflicts, or ask a language model to explain tricky merges.\n[Open 3-Pane Merge Editor](command:commitPro.openThreeWayMerge)"
+            "description": "Read both versions and edit the result in the middle. Review the final text before marking the conflict resolved.\n[Open 3-Pane Merge Editor](command:commitPro.openThreeWayMerge)",
+            "media": {
+              "image": "docs/images/merge.png",
+              "altText": "A search ranking conflict and its editable result"
+            }
           }
         ]
       }
@@ -154,7 +187,7 @@
     "customEditors": [
       {
         "viewType": "commitPro.rebaseTodoEditor",
-        "displayName": "CommitPro Visual Rebase Todo Editor",
+        "displayName": "CommitLoom Visual Rebase Todo Editor",
         "selector": [
           {
             "filenamePattern": "**/git-rebase-todo"
@@ -166,8 +199,8 @@
     "languageModelTools": [
       {
         "name": "commitPro_getRepoState",
-        "displayName": "CommitPro: Get Repository & Changelist State",
-        "modelDescription": "Returns a read-only JSON snapshot of the active Git repository, current branch, ahead/behind counts, in-progress operation state, CommitPro Changelists, and modified files.",
+        "displayName": "CommitLoom: Get Repository & Changelist State",
+        "modelDescription": "Returns a read-only JSON snapshot of the active Git repository, current branch, ahead/behind counts, in-progress operation state, CommitLoom Changelists, and modified files.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "commitProState",
         "inputSchema": {
@@ -177,8 +210,8 @@
       },
       {
         "name": "commitPro_groupChangelist",
-        "displayName": "CommitPro: Group Files into Changelist",
-        "modelDescription": "Creates or selects a CommitPro Changelist and moves the specified relative file paths into it.",
+        "displayName": "CommitLoom: Group Files into Changelist",
+        "modelDescription": "Creates or selects a CommitLoom Changelist and moves the specified relative file paths into it.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "commitProChangelist",
         "inputSchema": {
@@ -208,8 +241,8 @@
       },
       {
         "name": "commitPro_createSafetyShelf",
-        "displayName": "CommitPro: Create Safety Shelf Backup",
-        "modelDescription": "Saves a non-destructive .patch snapshot of current tracked changes into CommitPro Shelf without altering the working tree.",
+        "displayName": "CommitLoom: Create Safety Shelf Backup",
+        "modelDescription": "Saves a non-destructive .patch snapshot of current tracked changes into CommitLoom Shelf without altering the working tree.",
         "canBeReferencedInPrompt": true,
         "toolReferenceName": "commitProShelf",
         "inputSchema": {
@@ -234,258 +267,258 @@
       {
         "command": "commitPro.refresh",
         "title": "Refresh Commits & Branches",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(refresh)"
       },
       {
         "command": "commitPro.focusLogWindow",
         "title": "Open Commits in Editor",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(graph)"
       },
       {
         "command": "commitPro.showBranchesPopup",
         "title": "Branches... (Branch Switcher & Operations)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(git-branch)"
       },
       {
         "command": "commitPro.updateProject",
         "title": "Update Project... (Ctrl+T)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(cloud-download)"
       },
       {
         "command": "commitPro.fetch",
         "title": "Fetch All Remotes",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(sync)"
       },
       {
         "command": "commitPro.push",
         "title": "Push... (Ctrl+Shift+K)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(cloud-upload)"
       },
       {
         "command": "commitPro.openThreeWayMerge",
         "title": "Resolve Conflicts in 3-Pane Merge Editor...",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(git-merge)"
       },
       {
         "command": "commitPro.interactiveRebase",
         "title": "Interactively Rebase from Here...",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(list-ordered)"
       },
       {
         "command": "commitPro.toggleAnnotateBlame",
         "title": "Annotate with Git Blame",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(account)"
       },
       {
         "command": "commitPro.showFileHistory",
         "title": "Show History for Current File (git log --follow)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(history)"
       },
       {
         "command": "commitPro.showSelectionHistory",
         "title": "Show History for Selection (git log -L)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(selection)"
       },
       {
         "command": "commitPro.undoLastCommit",
         "title": "Undo Last Commit (Soft Reset HEAD~1)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(history)"
       },
       {
         "command": "commitPro.createWorktree",
         "title": "New Git Worktree...",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(EmptyWindow)"
       },
       {
         "command": "commitPro.focusCommitWindow",
         "title": "Open Commit in Editor",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(git-commit)"
       },
       {
         "command": "commitPro.commit",
         "title": "Commit Active Changelist or Index…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.commitAndPush",
         "title": "Commit Active Changelist or Index and Push…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.initRepository",
         "title": "Initialize Git Repository…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(add)"
       },
       {
         "command": "commitPro.manageDirectoryMappings",
         "title": "Manage Directory Mappings…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(folder-library)"
       },
       {
         "command": "commitPro.manageRemotes",
         "title": "Manage Remotes…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.addToGitignore",
         "title": "Ignore File…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.newChangelist",
         "title": "New Changelist…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.setActiveChangelist",
         "title": "Switch Changelist…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.deleteChangelist",
         "title": "Delete Changelist…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.moveToChangelist",
         "title": "Move File to Changelist…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.toggleStagingMode",
         "title": "Switch Between Changelists and Git Index",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(arrow-swap)"
       },
       {
         "command": "commitPro.stageResource",
         "title": "Stage File",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(plus)"
       },
       {
         "command": "commitPro.unstageResource",
         "title": "Unstage File",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(remove)"
       },
       {
         "command": "commitPro.rollbackResource",
         "title": "Roll Back File…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(discard)"
       },
       {
         "command": "commitPro.rollbackSelectedLines",
         "title": "Roll Back Selected Lines…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.stageSelectedLines",
         "title": "Stage Selected Lines",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.stageQuickDiffChange",
         "title": "Stage Hunk (Quick Diff)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(plus)"
       },
       {
         "command": "commitPro.revertQuickDiffChange",
         "title": "Revert Hunk (Quick Diff)",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(discard)"
       },
       {
         "command": "commitPro.openFileDiff",
         "title": "Show Working Tree Diff",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.shelveChanges",
         "title": "Shelve Changes…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(archive)"
       },
       {
         "command": "commitPro.unshelveChanges",
         "title": "Unshelve Changes…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(cloud-download)"
       },
       {
         "command": "commitPro.deleteShelfEntry",
         "title": "Delete Shelf Entry…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(trash)"
       },
       {
         "command": "commitPro.stashChanges",
         "title": "Stash Changes…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(package)"
       },
       {
         "command": "commitPro.unstashChanges",
         "title": "Pop Stash…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(cloud-download)"
       },
       {
         "command": "commitPro.applyStash",
         "title": "Apply Stash (Keep)…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(check)"
       },
       {
         "command": "commitPro.dropStash",
         "title": "Drop Stash…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(trash)"
       },
       {
         "command": "commitPro.branchFromStash",
         "title": "Create Branch from Stash…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(git-branch)"
       },
       {
         "command": "commitPro.previewShelfOrStash",
         "title": "Preview Shelf / Stash Changes…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(diff)"
       },
       {
         "command": "commitPro.openWorktree",
         "title": "Open Worktree…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.deleteWorktree",
         "title": "Remove Worktree…",
-        "category": "CommitPro"
+        "category": "CommitLoom"
       },
       {
         "command": "commitPro.gitCommands",
         "title": "Browse Git Commands…",
-        "category": "CommitPro",
+        "category": "CommitLoom",
         "icon": "$(terminal)"
       }
     ],
@@ -678,7 +711,7 @@
     ],
     "configuration": [
       {
-        "title": "CommitPro",
+        "title": "CommitLoom",
         "properties": {
           "commitPro.synchronousBranchControl": {
             "type": "boolean",
@@ -741,7 +774,7 @@
               "extensionStorage"
             ],
             "default": "workspace",
-            "description": "Where CommitPro stores Patch Shelf files: inside workspace (.vscode/commit-pro/shelf) or in isolated VS Code extension storage."
+            "description": "Where CommitLoom stores Patch Shelf files: inside workspace (.vscode/commit-pro/shelf) or in isolated VS Code extension storage."
           },
           "commitPro.qualityGates.reformatCode": {
             "type": "boolean",
@@ -778,14 +811,14 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "tsc -p ./",
     "compile": "tsc -p ./",
     "lint": "eslint",
     "watch": "tsc -watch -p ./",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "package": "vsce package --no-dependencies --allow-missing-repository",
+    "package": "tsc -p ./ && vsce package --no-dependencies --githubBranch master",
+    "screenshots": "tsc -p ./ && node e2e/run.mjs --screenshots",
     "test:e2e": "tsc -p ./ && node e2e/run.mjs"
   },
   "pnpm": {

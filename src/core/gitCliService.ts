@@ -41,7 +41,7 @@ export class GitCliService implements vscode.Disposable {
 	public readonly onDidRunGitCommand = this._onDidRunGitCommand.event;
 
 	constructor() {
-		this.outputChannel = vscode.window.createOutputChannel('CommitPro Console');
+		this.outputChannel = vscode.window.createOutputChannel('CommitLoom Console');
 	}
 
 	public getCommandHistory(): readonly GitCommandLogEntry[] {

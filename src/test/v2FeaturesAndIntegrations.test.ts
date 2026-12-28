@@ -55,7 +55,7 @@ function createTempRepo(): { dir: string; git: (...args: string[]) => string; cl
 	};
 }
 
-describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
+describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 	let gitCli: GitCliService;
 	let repoManager: RepositoryManager;
 	let changelistStore: ChangelistStore;
@@ -913,7 +913,7 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 		tlDisp?.dispose();
 		const workspace = vscode.workspace as unknown as { registerTimelineProvider?: unknown };
 		expect(workspace.registerTimelineProvider).toHaveBeenCalledWith(
-			'commitPro.shelfTimeline', 'CommitPro Shelf Snapshots', ['file'],
+			'commitPro.shelfTimeline', 'CommitLoom Shelf Snapshots', ['file'],
 			expect.objectContaining({ onDidChangeTimeline: expect.any(Function) })
 		);
 		workspace.registerTimelineProvider = () => { throw new Error('Unsupported Timeline API'); };

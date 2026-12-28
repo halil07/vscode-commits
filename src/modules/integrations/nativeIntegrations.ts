@@ -9,7 +9,7 @@ import { ShelfManager } from '../audit/shelfManager';
 import { scanContentForSecrets } from '../commit/secretScanner';
 
 /**
- * CodeLens provider displaying a direct "Open in CommitPro 3-Pane Merge Editor"
+ * CodeLens provider displaying a direct "Open in CommitLoom 3-Pane Merge Editor"
  * action above Git conflict markers (`<<<<<<<`).
  */
 export class ConflictCodeLensProvider implements vscode.CodeLensProvider {
@@ -22,7 +22,7 @@ export class ConflictCodeLensProvider implements vscode.CodeLensProvider {
 				const range = new vscode.Range(i, 0, i, text.length);
 				lenses.push(
 					new vscode.CodeLens(range, {
-						title: '$(git-merge) Open in CommitPro 3-Pane Merge Editor',
+						title: '$(git-merge) Open in CommitLoom 3-Pane Merge Editor',
 						command: 'commitPro.openThreeWayMerge',
 						arguments: [document.uri]
 					})
@@ -39,7 +39,7 @@ export interface GitCommitTerminalLink extends vscode.TerminalLink {
 
 /**
  * Terminal Link Provider detecting Git commit SHAs (7-40 hex chars) in integrated terminal output
- * and jumping straight into CommitPro's Commits Log filtered to that revision.
+ * and jumping straight into CommitLoom's Commits Log filtered to that revision.
  */
 export class GitTerminalLinkProvider implements vscode.TerminalLinkProvider<GitCommitTerminalLink> {
 	constructor(private readonly gitLogView: GitLogViewProvider) {}
@@ -57,7 +57,7 @@ export class GitTerminalLinkProvider implements vscode.TerminalLinkProvider<GitC
 			links.push({
 				startIndex: match.index,
 				length: sha.length,
-				tooltip: `Inspect commit ${sha.slice(0, 7)} in CommitPro Log`,
+				tooltip: `Inspect commit ${sha.slice(0, 7)} in CommitLoom Log`,
 				sha
 			});
 		}
@@ -209,7 +209,7 @@ export class RebaseTodoCustomEditorProvider implements vscode.CustomTextEditorPr
 </head>
 <body>
 	<div class="bar">
-		<strong>CommitPro Visual Rebase Todo Editor</strong>
+		<strong>CommitLoom Visual Rebase Todo Editor</strong>
 		<button class="primary" id="saveBtn">Save (Ctrl/⌘+S)</button>
 	</div>
 	<div id="rows"></div>
@@ -348,7 +348,7 @@ export class SecretDiagnosticsController implements vscode.CodeActionProvider, v
 				`Potential secret detected (${f.rule}): ${f.preview}`,
 				vscode.DiagnosticSeverity.Warning
 			);
-			diag.source = 'CommitPro Secret Scanner';
+			diag.source = 'CommitLoom Secret Scanner';
 			diag.code = SecretDiagnosticsController.DIAGNOSTIC_CODE;
 			return diag;
 		});
@@ -373,7 +373,7 @@ export class SecretDiagnosticsController implements vscode.CodeActionProvider, v
 		const lineText = document.lineAt(lineIdx).text;
 
 		const ignoreAction = new vscode.CodeAction(
-			'CommitPro: Suppress secret warning on this line',
+			'CommitLoom: Suppress secret warning on this line',
 			vscode.CodeActionKind.QuickFix
 		);
 		ignoreAction.diagnostics = [first];
@@ -383,7 +383,7 @@ export class SecretDiagnosticsController implements vscode.CodeActionProvider, v
 		actions.push(ignoreAction);
 
 		const gitignoreAction = new vscode.CodeAction(
-			'CommitPro: Add file to .gitignore',
+			'CommitLoom: Add file to .gitignore',
 			vscode.CodeActionKind.QuickFix
 		);
 		gitignoreAction.diagnostics = [first];
@@ -409,7 +409,7 @@ export class SecretDiagnosticsController implements vscode.CodeActionProvider, v
 }
 
 /**
- * Registers CommitPro Language Model Tools (`vscode.lm.registerTool`) for VS Code Copilot / Agent Mode.
+ * Registers CommitLoom Language Model Tools (`vscode.lm.registerTool`) for VS Code Copilot / Agent Mode.
  * Destructive or mutating operations require user confirmation via `prepareInvocation`.
  */
 export function registerCommitProLmTools(
@@ -433,7 +433,7 @@ export function registerCommitProLmTools(
 	disposables.push(
 		lm.registerTool<Record<string, never>>('commitPro_getRepoState', {
 			prepareInvocation: () => ({
-				invocationMessage: 'Reading CommitPro Git repository state and changelists'
+				invocationMessage: 'Reading CommitLoom Git repository state and changelists'
 			}),
 			invoke: async () => {
 				const repo = repoManager.getActiveRepository();
@@ -475,9 +475,9 @@ export function registerCommitProLmTools(
 	disposables.push(
 		lm.registerTool<{ name: string; files: string[]; comment?: string }>('commitPro_groupChangelist', {
 			prepareInvocation: options => ({
-				invocationMessage: `Creating CommitPro Changelist "${options.input.name}"`,
+				invocationMessage: `Creating CommitLoom Changelist "${options.input.name}"`,
 				confirmationMessages: {
-					title: 'Group Files into CommitPro Changelist',
+					title: 'Group Files into CommitLoom Changelist',
 					message: new vscode.MarkdownString(
 						`Create/update Changelist **${options.input.name}** with ${options.input.files?.length ?? 0} file(s)?`
 					)
@@ -506,11 +506,11 @@ export function registerCommitProLmTools(
 	disposables.push(
 		lm.registerTool<{ name?: string; files?: string[] }>('commitPro_createSafetyShelf', {
 			prepareInvocation: options => ({
-				invocationMessage: `Creating CommitPro safety shelf "${options.input.name || 'AI Safety Snapshot'}"`,
+				invocationMessage: `Creating CommitLoom safety shelf "${options.input.name || 'AI Safety Snapshot'}"`,
 				confirmationMessages: {
-					title: 'Create CommitPro Safety Shelf Snapshot',
+					title: 'Create CommitLoom Safety Shelf Snapshot',
 					message: new vscode.MarkdownString(
-						`Save a non-destructive patch backup (**${options.input.name || 'AI Safety Snapshot'}**) to CommitPro Shelf?`
+						`Save a non-destructive patch backup (**${options.input.name || 'AI Safety Snapshot'}**) to CommitLoom Shelf?`
 					)
 				}
 			}),
@@ -545,7 +545,7 @@ export function registerCommitProLmTools(
 
 /**
  * Timeline is optional and is not exposed in our minimum VS Code typings.
- * Surfaces CommitPro Patch Shelf entries affecting the currently open file inside VS Code's native Timeline view.
+ * Surfaces CommitLoom Patch Shelf entries affecting the currently open file inside VS Code's native Timeline view.
  */
 export function registerOptionalShelfTimelineProvider(
 	repoManager: RepositoryManager,
@@ -596,11 +596,11 @@ export function registerOptionalShelfTimelineProvider(
 	let registration: vscode.Disposable;
 	try {
 		registration = workspaceWithTimeline.registerTimelineProvider(
-			'commitPro.shelfTimeline', 'CommitPro Shelf Snapshots', ['file'], provider
+			'commitPro.shelfTimeline', 'CommitLoom Shelf Snapshots', ['file'], provider
 		);
 	} catch (error) {
 		onDidChange.dispose();
-		console.warn('CommitPro: Shelf Timeline unavailable', error);
+		console.warn('CommitLoom: Shelf Timeline unavailable', error);
 		return undefined;
 	}
 	const sub = shelfManager.onDidChangeTreeData(() => onDidChange.fire({ reset: true }));
@@ -614,7 +614,7 @@ export function registerOptionalShelfTimelineProvider(
 }
 
 /**
- * Registers all CommitPro native VS Code API integrations.
+ * Registers all CommitLoom native VS Code API integrations.
  */
 export function registerNativeIntegrations(
 	gitCli: GitCliService,

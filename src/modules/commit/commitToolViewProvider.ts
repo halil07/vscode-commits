@@ -170,7 +170,7 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 					if (res && res.exitCode !== 0) {
 						vscode.window.showErrorMessage(`Git ${opState.kind} ${msg.action} failed: ${res.stderr || res.stdout}`);
 					} else if (res) {
-						vscode.window.setStatusBarMessage(`$(check) CommitPro · ${opState.kind} ${msg.action} completed`, 4000);
+						vscode.window.setStatusBarMessage(`$(check) CommitLoom · ${opState.kind} ${msg.action} completed`, 4000);
 					}
 					await this.repoManager.discoverRepositories();
 					await this.scmProvider.refreshRepository(repo.rootPath);
@@ -667,7 +667,7 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 
 	</details>
 	<details><summary>Pre-commit checks</summary>
-	<p class="hint" id="indexHint" hidden>Checks inspect working files. Formatting and import edits are off to preserve your staged selection.</p>
+	<p class="hint" id="indexHint" hidden>TODO and secret checks read staged content. Formatting and import edits are off to preserve your selection.</p>
 	<div class="options-grid">
 		<label><input type="checkbox" id="gateFormat"> Reformat code</label>
 		<label><input type="checkbox" id="gateImports"> Optimize imports</label>

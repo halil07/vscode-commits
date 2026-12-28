@@ -16,12 +16,13 @@ import { setInterval, clearInterval } from 'node:timers';
 import { createServer } from 'node:net';
 
 const windows = process.platform === 'win32';
+const screenshots = process.argv.includes('--screenshots');
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'commitpro-ui-')));
 process.stdout.write(root + '\n');
 if (process.env.GITHUB_OUTPUT) {
 	writeFileSync(process.env.GITHUB_OUTPUT, 'results=' + root + '\n', { flag: 'a' });
 }
-const repo = join(root, 'repo');
+const repo = join(root, screenshots ? 'atlas' : 'repo');
 const profile = join(root, 'profile');
 const server = createServer();
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -40,7 +41,8 @@ writeFileSync(
 		'commitPro.autoFetchIntervalMinutes': 0,
 		'workbench.tips.enabled': false,
 		'telemetry.telemetryLevel': 'off',
-		'editor.minimap.enabled': false
+		'editor.minimap.enabled': false,
+		...(screenshots ? { 'workbench.secondarySideBar.defaultVisibility': 'hidden', 'git.autofetch': false } : {})
 	})
 );
 const env = {
@@ -49,6 +51,7 @@ const env = {
 	GIT_CONFIG_NOSYSTEM: '1',
 	GNUPGHOME: join(root, 'keys'),
 	CP_PORT: String(port),
+	CP_IMAGES: resolve('docs/images'),
 	CP_ROOT: root
 };
 delete env.ELECTRON_RUN_AS_NODE;
@@ -59,41 +62,45 @@ for (const key of Object.keys(env)) {
 }
 mkdirSync(env.GNUPGHOME, { mode: 0o700 });
 const git = (...args) => execFileSync('git', args, { cwd: root, env, stdio: 'pipe' });
-git('init', '--bare', 'origin.git');
-git('init', '-b', 'topic', 'repo');
-git('-C', 'repo', 'config', 'user.name', 'UI Test');
-git('-C', 'repo', 'config', 'user.email', 'ui@example.invalid');
-git('-C', 'repo', 'remote', 'add', 'origin', join(root, 'origin.git'));
-writeFileSync(join(repo, 'example.txt'), 'one\ntwo\nthree\n');
-writeFileSync(join(repo, '.gitignore'), '.vscode/\n');
-git('-C', 'repo', 'add', '.');
-git('-C', 'repo', 'commit', '-m', 'Initial');
-git('-C', 'repo', 'branch', 'main');
-git('-C', 'repo', 'push', '-u', 'origin', 'topic');
-const gpg = process.env.GPG_PATH || (windows ? 'C:/Program Files/Git/usr/bin/gpg.exe' : 'gpg');
-if (windows) {
-	env.GNUPGHOME = execFileSync('C:/Program Files/Git/usr/bin/cygpath.exe', ['-u', env.GNUPGHOME], {
-		encoding: 'utf8'
-	}).trim();
+if (screenshots) {
+	git('init', '-b', 'main', repo);
+} else {
+	git('init', '--bare', 'origin.git');
+	git('init', '-b', 'topic', repo);
+	git('-C', repo, 'config', 'user.name', 'UI Test');
+	git('-C', repo, 'config', 'user.email', 'ui@example.invalid');
+	git('-C', repo, 'remote', 'add', 'origin', join(root, 'origin.git'));
+	writeFileSync(join(repo, 'example.txt'), 'one\ntwo\nthree\n');
+	writeFileSync(join(repo, '.gitignore'), '.vscode/\n');
+	git('-C', repo, 'add', '.');
+	git('-C', repo, 'commit', '-m', 'Initial');
+	git('-C', repo, 'branch', 'main');
+	git('-C', repo, 'push', '-u', 'origin', 'topic');
+	const gpg = process.env.GPG_PATH || (windows ? 'C:/Program Files/Git/usr/bin/gpg.exe' : 'gpg');
+	if (windows) {
+		env.GNUPGHOME = execFileSync('C:/Program Files/Git/usr/bin/cygpath.exe', ['-u', env.GNUPGHOME], {
+			encoding: 'utf8'
+		}).trim();
+	}
+	execFileSync(
+		gpg,
+		[
+			'--batch',
+			'--pinentry-mode',
+			'loopback',
+			'--passphrase',
+			'',
+			'--quick-generate-key',
+			'UI Test <ui@example.invalid>',
+			'ed25519',
+			'sign',
+			'1d'
+		],
+		{ env, stdio: 'pipe' }
+	);
+	git('-C', repo, 'config', 'gpg.program', gpg);
+	git('-C', repo, 'config', 'user.signingkey', 'ui@example.invalid');
 }
-execFileSync(
-	gpg,
-	[
-		'--batch',
-		'--pinentry-mode',
-		'loopback',
-		'--passphrase',
-		'',
-		'--quick-generate-key',
-		'UI Test <ui@example.invalid>',
-		'ed25519',
-		'sign',
-		'1d'
-	],
-	{ env, stdio: 'pipe' }
-);
-git('-C', 'repo', 'config', 'gpg.program', gpg);
-git('-C', 'repo', 'config', 'user.signingkey', 'ui@example.invalid');
 const exe =
 	process.env.VSCODE_PATH ||
 	(windows
@@ -121,7 +128,7 @@ writeFileSync(
 			JSON.stringify(repo.toLowerCase()) +
 			')return;',
 		'require(' +
-			JSON.stringify(resolve('e2e/suite.cjs')) +
+			JSON.stringify(resolve(screenshots ? 'e2e/showcase.cjs' : 'e2e/suite.cjs')) +
 			").run().catch(()=>{}).finally(()=>vscode.commands.executeCommand('workbench.action.closeWindow'));",
 		'};'
 	].join('\n')

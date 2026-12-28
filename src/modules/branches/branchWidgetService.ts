@@ -30,7 +30,7 @@ export class BranchWidgetService implements vscode.Disposable {
 		private readonly protectedGuard: ProtectedBranchGuard
 	) {
 		this.statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
-		this.commitsItem.name = 'CommitPro: Commits';
+		this.commitsItem.name = 'CommitLoom: Commits';
 		this.commitsItem.text = '$(git-commit) Commits';
 		this.commitsItem.tooltip = 'Open Commits in Editor';
 		this.commitsItem.command = 'commitPro.focusLogWindow';
@@ -57,7 +57,7 @@ export class BranchWidgetService implements vscode.Disposable {
 
 		this.statusBarItem.text = `$(git-branch) ${repo.currentBranch}${incoming}${outgoing}${syncBadge}`;
 		this.statusBarItem.tooltip = new vscode.MarkdownString(
-			`**CommitPro Branch Widget**\n\n` +
+			`**CommitLoom Branch Widget**\n\n` +
 			`- **Repository:** ${repo.name}\n` +
 			`- **Current Branch:** \`${repo.currentBranch}\`\n` +
 			`- **Incoming / Outgoing:** ↓${repo.behind} / ↑${repo.ahead}\n` +
@@ -347,7 +347,7 @@ export class BranchWidgetService implements vscode.Disposable {
 			if (choice !== 'Smart Checkout') {
 				return;
 			}
-			await this.gitCli.createStash(repoRoot, `CommitPro Smart Checkout → ${branchName}`);
+			await this.gitCli.createStash(repoRoot, `CommitLoom Smart Checkout → ${branchName}`);
 			await this.gitCli.checkoutBranch(repoRoot, branchName, createNew, startPoint);
 			try {
 				await this.gitCli.popStash(repoRoot, 'stash@{0}');
