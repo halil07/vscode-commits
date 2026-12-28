@@ -72,6 +72,17 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 		vi.spyOn(repoManager, 'getActiveRepository').mockReturnValue(repoManager.getRepositories()[0]);
 	});
 
+	it('executes command-backed organize imports', async () => {
+		const doc = { lineCount: 1, lineAt: () => ({ text: '' }), save: vi.fn().mockResolvedValue(true) } as unknown as vscode.TextDocument;
+		vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(doc);
+		const execute = vi.mocked(vscode.commands.executeCommand);
+		execute.mockResolvedValueOnce([{ title: 'Organize', command: 'qa.organize', arguments: ['fixture'] }]);
+		await qualityGates['optimizeImportsIfSupported'](vscode.Uri.file('/repo/a.ts'));
+		expect(execute).toHaveBeenCalledWith('vscode.executeCodeActionProvider', expect.anything(), expect.anything(), vscode.CodeActionKind.SourceOrganizeImports.value, 1);
+		expect(execute).toHaveBeenCalledWith('qa.organize', 'fixture');
+		expect(doc.save).toHaveBeenCalled();
+		});
+
 	it('uses only the index from Source Control and retains the message if the commit fails', async () => {
 		const source = vscode.scm.createSourceControl('commitPro', 'CommitLoom', vscode.Uri.file('/repo'));
 		const commit = vi.spyOn(gitCli, 'commit').mockResolvedValue('done');
@@ -103,7 +114,23 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 		expect(source.inputBox.value).toBe('');
 		expect(qualityGates.runPreCommitQualityGates).toHaveBeenCalledWith('/repo', ['src/index.ts'], expect.anything(), true);
 	});
-
+    it('defers stale diagnostics after pre-commit edits', async () => {
+		let content = 'before';
+		const doc = { getText: () => content } as vscode.TextDocument;
+		vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(doc).mockResolvedValueOnce(doc);
+		vi.spyOn(qualityGates as unknown as { optimizeImportsIfSupported: () => Promise<void> }, 'optimizeImportsIfSupported').mockImplementation(async () => { content = 'after'; });
+		const diagnostics = vi.mocked(vscode.languages.getDiagnostics as (uri: vscode.Uri) => vscode.Diagnostic[]);
+		diagnostics.mockReset().mockReturnValue([]);
+		vi.mocked(vscode.window.showWarningMessage).mockClear();
+		const options = { message: 'test', amend: false, signOff: false, gpgSign: false, runGitHooks: true, reformatCode: false, optimizeImports: true, analyzeCode: true, checkTodo: false, checkSecrets: false };
+		const first = await qualityGates.runPreCommitQualityGates('/repo', ['src/a.ts'], options);
+		expect(first.proceed).toBe(false);
+		expect(diagnostics).not.toHaveBeenCalled();
+		expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('Diagnostics may be out of date'), { modal: true });
+		const retry = await qualityGates.runPreCommitQualityGates('/repo', ['src/a.ts'], options);
+		expect(retry.proceed).toBe(true);
+		expect(diagnostics).toHaveBeenCalled();
+	});
 	it('runs Pre-Commit Quality Gates: proceed & cancel paths for diagnostics and TODOs', async () => {
 		const getDiagnosticsMock = vi.mocked(
 			vscode.languages.getDiagnostics as unknown as (uri: vscode.Uri) => vscode.Diagnostic[]

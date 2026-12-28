@@ -81,7 +81,9 @@ export function buildPartialStagePatch(
 	oldLines: string[],
 	newLines: string[],
 	startLine: number,
-	endLine: number
+	endLine: number,
+	oldHasFinalNewline = true,
+	newHasFinalNewline = true,
 ): string | undefined {
 	const blocks = computeDiffBlocks(oldLines, newLines);
 	const selStart = startLine;
@@ -121,8 +123,11 @@ export function buildPartialStagePatch(
 			}
 		}
 
+		const anchorUnterminated = !oldHasFinalNewline && (oldLines.length > 1 || oldLines[0] !== '') && sliceOldStart === oldLines.length && sliceOldEnd === oldLines.length;
+		if (anchorUnterminated) { sliceOldStart--; }
 		const oldSlice = oldLines.slice(sliceOldStart, sliceOldEnd);
 		const newSlice = newLines.slice(sliceNewStart, sliceNewEnd);
+		if (anchorUnterminated) { newSlice.unshift(oldLines[oldLines.length - 1]); }
 		const oldCount = oldSlice.length;
 		const newCount = newSlice.length;
 		if (oldCount === 0 && newCount === 0) {
@@ -136,8 +141,8 @@ export function buildPartialStagePatch(
 
 		hunks.push(
 			`@@ -${oldStart1},${oldCount} +${newStart1},${newCount} @@`,
-			...oldSlice.map(l => `-${l}`),
-			...newSlice.map(l => `+${l}`)
+			...oldSlice.flatMap((line, i) => !oldHasFinalNewline && sliceOldEnd === oldLines.length && i === oldSlice.length - 1 ? ['-' + line, '\\ No newline at end of file'] : ['-' + line]),
+			...newSlice.flatMap((line, i) => !newHasFinalNewline && sliceOldEnd === oldLines.length && sliceNewEnd === newLines.length && i === newSlice.length - 1 ? ['+' + line, '\\ No newline at end of file'] : ['+' + line]),
 		);
 		cumulativeDelta += newCount - oldCount;
 	}
@@ -155,12 +160,21 @@ export function buildPartialStagePatch(
 	].join('\n');
 }
 
-/**
- * Partial Commit (Chunks / Lines) & Line-Level Rollback Service.
- * Enables rolling back selected lines in the active editor or staging only selected lines
- * into the Git index via LCS-aligned unified diff construction (`git apply --cached --unidiff-zero`),
- * as well as handling native Quick Diff gutter (`scm/change/title`) stage/revert actions.
- */
+/** Replace a half-open interval of lines, including exactly one adjacent newline. */
+export function lineReplacement(doc: vscode.TextDocument, start: number, end: number, lines: string[]) {
+	const first = new vscode.Position(start, 0);
+	if (end < doc.lineCount) {
+		return {
+			range: new vscode.Range(first, new vscode.Position(end, 0)),
+			text: lines.length ? lines.join('\n') + '\n' : ''
+		};
+	}
+	const last = doc.lineCount - 1;
+	const finish = new vscode.Position(last, doc.lineAt(last).text.length);
+	const from = start === 0 ? first : new vscode.Position(start - 1, doc.lineAt(start - 1).text.length);
+	return { range: new vscode.Range(from, finish), text: (start && lines.length ? '\n' : '') + lines.join('\n') };
+}
+
 export class PartialChunkService {
 	constructor(
 		private readonly gitCli: GitCliService,
@@ -183,61 +197,44 @@ export class PartialChunkService {
 		}
 
 		const relPath = path.relative(repo.rootPath, doc.uri.fsPath).replace(/\\/g, '/');
-		const headContent = await this.gitCli.showFileAtRevision(repo.rootPath, `HEAD:${relPath}`);
-		if (!headContent) {
-			vscode.window.showWarningMessage('File has no HEAD revision to rollback from.');
+		const baseline = await this.gitCli.showFileAtRevision(repo.rootPath, ':0:' + relPath);
+		if (!baseline) {
+			vscode.window.showWarningMessage('No staged content to restore for this file.');
 			return;
 		}
-
-		const headLines = headContent.split(/\r?\n/);
-		const workingLines = doc.getText().split(/\r?\n/);
-		const selection = editor.selection;
-		const startLine = selection.start.line;
-		const endLine = selection.end.line > startLine && selection.end.character === 0
-			? selection.end.line - 1 : selection.end.line;
-
-		const blocks = computeDiffBlocks(headLines, workingLines);
-		const selStart = startLine;
-		const selEnd = endLine + 1;
-		const overlapping = blocks.filter(b =>
-			b.newStart === b.newEnd
-				? b.newStart >= selStart && b.newStart <= selEnd
-				: b.newEnd > selStart && b.newStart < selEnd
-		);
-
-		let replaceStartLine = startLine;
-		let replaceEndLine = endLine;
-		let replacementSlice: string[];
-
-		if (overlapping.length === 1 && overlapping[0].oldEnd - overlapping[0].oldStart === overlapping[0].newEnd - overlapping[0].newStart) {
-			const blk = overlapping[0];
-			const clampedStart = Math.max(selStart, blk.newStart);
-			const clampedEnd = Math.min(selEnd, blk.newEnd);
-			const offset = clampedStart - blk.newStart;
-			replaceStartLine = clampedStart;
-			replaceEndLine = Math.max(clampedStart, clampedEnd - 1);
-			replacementSlice = headLines.slice(blk.oldStart + offset, blk.oldStart + offset + (clampedEnd - clampedStart));
-		} else if (overlapping.length > 0) {
-			const first = overlapping[0];
-			const last = overlapping[overlapping.length - 1];
-			replaceStartLine = Math.min(first.newStart, doc.lineCount - 1);
-			replaceEndLine = Math.max(replaceStartLine, Math.min(Math.max(last.newEnd - 1, first.newStart), doc.lineCount - 1));
-			replacementSlice = headLines.slice(first.oldStart, last.oldEnd);
-		} else {
-			replacementSlice = headLines.slice(startLine, Math.min(endLine + 1, headLines.length));
+		const original = baseline.split(/\r?\n/);
+		const current = doc.getText().split(/\r?\n/);
+		const { start, end } = editor.selection;
+		const startLine = start.line;
+		const endLine = end.line > startLine && end.character === 0 ? end.line - 1 : end.line;
+		const edits: ReturnType<typeof lineReplacement>[] = [];
+		for (const block of computeDiffBlocks(original, current)) {
+			const oldCount = block.oldEnd - block.oldStart;
+			const newCount = block.newEnd - block.newStart;
+			const from = Math.max(block.newStart, startLine);
+			const to = Math.min(block.newEnd, endLine + 1);
+			if (newCount === 0) {
+				if (block.newStart < startLine || block.newStart > endLine + 1) { continue; }
+				edits.push(lineReplacement(doc, block.newStart, block.newStart, original.slice(block.oldStart, block.oldEnd)));
+			} else if (from < to) {
+				if (oldCount && oldCount !== newCount && to - from !== newCount) {
+					void vscode.window.showWarningMessage('Select the entire replacement to avoid changing other lines.');
+					return;
+				}
+				const offset = block.oldStart - block.newStart;
+				const lines = oldCount === newCount ? original.slice(from + offset, to + offset)
+					: original.slice(block.oldStart, block.oldEnd);
+				edits.push(lineReplacement(doc, from, to, lines));
+			}
 		}
-
-		const rangeToReplace = new vscode.Range(
-			new vscode.Position(replaceStartLine, 0),
-			new vscode.Position(replaceEndLine, doc.lineAt(replaceEndLine).text.length)
-		);
-
-		await editor.edit(editBuilder => {
-			editBuilder.replace(rangeToReplace, replacementSlice.join('\n'));
+		if (!edits.length) { return; }
+		const applied = await editor.edit(builder => {
+			for (const edit of edits) { builder.replace(edit.range, edit.text); }
 		});
+		if (!applied) { return; }
 		await doc.save();
 		await this.scmProvider.refreshRepository(repo.rootPath);
-		vscode.window.showInformationMessage(`Rolled back lines ${replaceStartLine + 1}–${replaceEndLine + 1} in ${path.basename(doc.uri.fsPath)}.`);
+		vscode.window.showInformationMessage(`Rolled back lines ${startLine + 1}–${endLine + 1} in ${path.basename(doc.uri.fsPath)}.`);
 	}
 
 	public async stageSelectedLines(): Promise<void> {
@@ -262,7 +259,7 @@ export class PartialChunkService {
 		const end = editor.selection.end;
 		const endLine = end.line > startLine && end.character === 0 ? end.line - 1 : end.line;
 
-		const patch = buildPartialStagePatch(relPath, indexLines, workingLines, startLine, endLine);
+		const patch = buildPartialStagePatch(relPath, indexLines, workingLines, startLine, endLine, indexContent.endsWith('\n'), doc.getText().endsWith('\n'));
 		if (!patch) {
 			vscode.window.showInformationMessage('Selected lines have no unstaged differences.');
 			return;
@@ -301,7 +298,7 @@ export class PartialChunkService {
 		const indexContent = await this.gitCli.showFileAtRevision(repo.rootPath, `:0:${relPath}`);
 		const startLine = Math.max(0, change.modifiedStartLineNumber - 1);
 		const endLine = Math.max(startLine, (change.modifiedEndLineNumber || change.modifiedStartLineNumber) - 1);
-		const patch = buildPartialStagePatch(relPath, indexContent.split(/\r?\n/), doc.getText().split(/\r?\n/), startLine, endLine);
+		const patch = buildPartialStagePatch(relPath, indexContent.split(/\r?\n/), doc.getText().split(/\r?\n/), startLine, endLine, indexContent.endsWith('\n'), doc.getText().endsWith('\n'));
 		if (!patch) {
 			return;
 		}
@@ -334,22 +331,18 @@ export class PartialChunkService {
 		if (!baseline) {
 			return;
 		}
-		const headLines = baseline.split(/\r?\n/);
-		const origStart = Math.max(0, change.originalStartLineNumber - 1);
-		const origEnd = change.originalEndLineNumber > 0 ? change.originalEndLineNumber : origStart;
-		const replacement = change.originalEndLineNumber === 0 ? '' : headLines.slice(origStart, origEnd).join('\n');
-
-		const modStart = Math.max(0, change.modifiedStartLineNumber - 1);
-		const modEnd = change.modifiedEndLineNumber > 0
-			? Math.min(doc.lineCount - 1, change.modifiedEndLineNumber - 1)
-			: Math.min(doc.lineCount - 1, modStart);
-		const range = change.modifiedEndLineNumber === 0
-			? new vscode.Range(new vscode.Position(modStart, 0), new vscode.Position(modStart, 0))
-			: new vscode.Range(new vscode.Position(modStart, 0), new vscode.Position(modEnd, doc.lineAt(modEnd).text.length));
-
+		const lines = baseline.split(/\r?\n/);
+		const replacement = change.originalEndLineNumber === 0 ? []
+			: lines.slice(change.originalStartLineNumber - 1, change.originalEndLineNumber);
+		// A deletion is anchored after the preceding line, including line zero at BOF.
+		const deleted = change.modifiedEndLineNumber === 0;
+		const start = deleted ? change.modifiedStartLineNumber : change.modifiedStartLineNumber - 1;
+		const end = deleted ? start : change.modifiedEndLineNumber;
+		if (start < 0 || start > end || end > doc.lineCount) { return; }
+		const { range, text } = lineReplacement(doc, start, end, replacement);
 		const edit = new vscode.WorkspaceEdit();
-		edit.replace(targetUri, range, change.modifiedEndLineNumber === 0 && replacement ? `${replacement}\n` : replacement);
-		await vscode.workspace.applyEdit(edit);
+		edit.replace(targetUri, range, text);
+		if (!await vscode.workspace.applyEdit(edit)) { return; }
 		await doc.save();
 		await this.scmProvider.refreshRepository(repo.rootPath);
 		vscode.window.showInformationMessage(`Reverted hunk in ${path.basename(relPath)}.`);

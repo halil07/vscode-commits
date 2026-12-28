@@ -207,9 +207,13 @@ export class BranchWidgetService implements vscode.Disposable {
 		switch (choice.id) {
 			case 'checkout': {
 				const targetName = selected.isRemote ? selected.name.replace(/^[^/]+\//, '') : selected.name;
+				let proceed = true;
 				await this.repoManager.executeAcrossTargetRepositories(repoRoot, `Checkout ${targetName}`, async root => {
-					await this.smartCheckout(root, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
+					if (proceed) {
+						proceed = await this.smartCheckout(root, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
+					}
 				});
+				if (!proceed) { return; }
 				this.recordRecentBranch(repoRoot, targetName);
 				await this.scmProvider.refreshRepository(repoRoot);
 				break;
@@ -217,10 +221,15 @@ export class BranchWidgetService implements vscode.Disposable {
 
 			case 'checkoutAndUpdate': {
 				const targetName = selected.isRemote ? selected.name.replace(/^[^/]+\//, '') : selected.name;
-				await this.smartCheckout(repoRoot, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
-				await this.gitCli.updateProject(repoRoot, 'merge');
+				const switched = await this.smartCheckout(repoRoot, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
+				if (!switched) { return; }
+				const result = await this.gitCli.updateProject(repoRoot, 'merge');
 				this.recordRecentBranch(repoRoot, targetName);
 				await this.scmProvider.refreshRepository(repoRoot);
+				if (result.exitCode !== 0) {
+					void vscode.window.showErrorMessage(`Switched to '${targetName}', but update failed: ${result.stderr || result.stdout}`);
+					return;
+				}
 				vscode.window.showInformationMessage(`Checked out and updated '${targetName}'.`);
 				break;
 			}
@@ -246,7 +255,7 @@ export class BranchWidgetService implements vscode.Disposable {
 				]);
 				await vscode.commands.executeCommand(
 					'vscode.changes',
-					`Compare ${selected.name} ↔ ${currentBranch} (${files.length} files)`,
+					`Compare ${selected.name} ↔ ${currentBranch}`,
 					resources
 				);
 				break;
@@ -262,7 +271,7 @@ export class BranchWidgetService implements vscode.Disposable {
 					]);
 					await vscode.commands.executeCommand(
 						'vscode.changes',
-						`Diff ${selected.name} ↔ Working Tree (${files.length} files)`,
+						`Diff ${selected.name} ↔ Working Tree`,
 						resources
 					);
 					break;
@@ -330,7 +339,7 @@ export class BranchWidgetService implements vscode.Disposable {
 		branchName: string,
 		createNew: boolean,
 		startPoint?: string
-	): Promise<void> {
+	): Promise<boolean> {
 		try {
 			await this.gitCli.checkoutBranch(repoRoot, branchName, createNew, startPoint);
 		} catch (err) {
@@ -345,7 +354,7 @@ export class BranchWidgetService implements vscode.Disposable {
 				'Cancel'
 			);
 			if (choice !== 'Smart Checkout') {
-				return;
+				return false;
 			}
 			await this.gitCli.createStash(repoRoot, `CommitLoom Smart Checkout → ${branchName}`);
 			await this.gitCli.checkoutBranch(repoRoot, branchName, createNew, startPoint);
@@ -355,8 +364,10 @@ export class BranchWidgetService implements vscode.Disposable {
 			} catch {
 				await this.scmProvider.refreshRepository(repoRoot);
 				await this.handlePotentialConflicts(repoRoot, 1, `Smart Checkout restore onto ${branchName}`);
+				return false;
 			}
 		}
+		return true;
 	}
 
 	private async manageTagsInteractive(repoRoot: string): Promise<void> {
@@ -432,6 +443,8 @@ export class BranchWidgetService implements vscode.Disposable {
 			}
 		} else if (exitCode === 0) {
 			vscode.window.showInformationMessage(`${operationLabel} completed cleanly.`);
+		} else {
+			void vscode.window.showErrorMessage(`${operationLabel} failed. Check the CommitLoom Console for Git output.`);
 		}
 	}
 

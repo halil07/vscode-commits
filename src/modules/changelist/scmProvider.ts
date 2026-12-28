@@ -268,12 +268,18 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 		if (!targetUri) {
 			return;
 		}
-		const origUri = this.provideOriginalResource(targetUri);
+		const repo = this.repoManager.getRepositoryForUri(targetUri);
+		const change = repo && this.getLatestChanges(repo.rootPath).find(c => c.uri.fsPath === targetUri.fsPath);
+		const origUri = change?.originalRelativePath
+			? this.createRevisionUri(change.repoRoot, change.originalRelativePath, 'HEAD')
+			: this.provideOriginalResource(targetUri);
+		const working = change && (change.workTreeStatus === 'D' || change.indexStatus === 'D' && !change.isModifiedInWorkTree)
+			? this.createRevisionUri(change.repoRoot, change.relativePath, 'EMPTY') : targetUri;
 		const fileName = path.basename(targetUri.fsPath);
 		await vscode.commands.executeCommand(
 			'vscode.diff',
 			origUri,
-			targetUri,
+			working,
 			`${fileName} (HEAD ↔ Working Tree)`, options
 		);
 	}

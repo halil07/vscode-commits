@@ -319,7 +319,7 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 			]);
 			await vscode.commands.executeCommand(
 				'vscode.changes',
-				`Compare ${fromRef.slice(0, 7)} ↔ ${toRef.slice(0, 7)} (${files.length} files)`,
+				`Compare ${fromRef.slice(0, 7)} ↔ ${toRef.slice(0, 7)}`,
 				resources
 			);
 		} catch (error) {

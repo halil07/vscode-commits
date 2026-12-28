@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import * as fs from 'fs/promises';
 import * as vscode from 'vscode';
 import { GitCliService } from '../core/gitCliService';
 import { RepositoryManager } from '../modules/repository/repositoryManager';
@@ -192,7 +193,18 @@ describe('ProtectedBranchGuard, ShelfManager, BlameAnnotationController, GitLogV
 		vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Open 3-Pane Resolver' as unknown as vscode.MessageItem);
 		await shelfManager.unshelveChangesInteractive();
 
+		vi.mocked(fs.rm).mockClear();
+		vi.mocked(fs.writeFile).mockClear();
+		vi.mocked(vscode.window.showWarningMessage).mockReset();
+		vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
 		await shelfManager.deleteShelfEntry(shelfItems[0] as ShelfOrStashTreeItem);
+		expect(fs.rm).not.toHaveBeenCalled();
+		expect(fs.writeFile).not.toHaveBeenCalled();
+		expect(vscode.window.showWarningMessage).toHaveBeenCalledWith('Permanently delete Shelf entry "WIP Shelf"? This cannot be undone.', { modal: true }, 'Delete');
+		vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce('Delete' as unknown as vscode.MessageItem);
+		await shelfManager.deleteShelfEntry(shelfItems[0] as ShelfOrStashTreeItem);
+		expect(fs.rm).toHaveBeenCalledWith('/repo/.vscode/commit-pro/shelf/shelf-1.patch', { force: true });
+		expect(fs.writeFile).toHaveBeenCalled();
 
 		vi.mocked(vscode.window.showInputBox).mockResolvedValueOnce('WIP Stash');
 		await shelfManager.stashChangesInteractive();

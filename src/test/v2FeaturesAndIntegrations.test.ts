@@ -55,6 +55,19 @@ function createTempRepo(): { dir: string; git: (...args: string[]) => string; cl
 	};
 }
 
+it('strips a UTF-8 BOM from commit templates', async () => {
+	const tmp = createTempRepo();
+	const cli = new GitCliService();
+	try {
+		fsSync.writeFileSync(path.join(tmp.dir, 'template.txt'), '\uFEFFtest: template\n\nbody\n', 'utf8');
+		tmp.git('config', 'commit.template', 'template.txt');
+		expect(await cli.getCommitTemplate(tmp.dir)).toBe('test: template\n\nbody\n');
+	} finally {
+		cli.dispose();
+		tmp.cleanup();
+	}
+});
+
 describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 	let gitCli: GitCliService;
 	let repoManager: RepositoryManager;
@@ -348,6 +361,18 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 		mockConfigStore.set('commitPro.draftStyle', 'conventional');
 		const conv = await generateDraft(gitCli, '/repo', 'changelist', ['src/parser.ts']);
 		expect(conv).toBe('feat(parser): improve alignment');
+		let cancel!: () => void;
+		let cancelledByUser = false;
+		const dispose = vi.fn();
+		const token = { get isCancellationRequested() { return cancelledByUser; }, onCancellationRequested: (listener: () => void) => { cancel = () => { cancelledByUser = true; listener(); }; return { dispose }; } };
+		vi.mocked(vscode.window.withProgress).mockImplementationOnce(async (_options, task) => task({ report: vi.fn() }, token as unknown as vscode.CancellationToken));
+		mockModel.sendRequest.mockImplementationOnce(() => new Promise<never>(() => { }));
+		vi.mocked(vscode.window.showQuickPick).mockResolvedValueOnce({ label: 'AI', ai: true } as unknown as vscode.QuickPickItem);
+		const pending = generateDraft(gitCli, '/repo', 'changelist', ['src/parser.ts']);
+		await vi.waitFor(() => expect(cancel).toBeTypeOf('function'));
+		cancel();
+		await expect(pending).resolves.toBeUndefined();
+		expect(dispose).toHaveBeenCalledOnce();
 
 		// Explain conflict with consent & decline
 		const explanation = await explainConflictWithAi('src/a.ts', ['x=1'], ['x=2'], ['x=3']);
@@ -468,6 +493,43 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 		}
 	});
 
+	it('keeps the full stash subject, reads the third parent and excludes stash snapshots from the graph', async () => {
+		const tmp = createTempRepo();
+		try {
+			fsSync.writeFileSync(path.join(tmp.dir, 'added.md'), 'index\n');
+			tmp.git('add', 'added.md');
+			fsSync.writeFileSync(path.join(tmp.dir, 'İlk adımlar.md'), 'Taslak\n');
+			await gitCli.createStash(tmp.dir, 'Rota | gece seferleri');
+			const [stash] = await gitCli.listStashes(tmp.dir);
+			expect(stash.message).toContain('Rota | gece seferleri');
+			expect(await gitCli.getCommitLog(tmp.dir)).toHaveLength(1);
+			const files = await gitCli.getStashChangedFiles(tmp.dir, stash.ref);
+			expect(files.find(f => f.relativePath === 'added.md')?.untracked).toBeFalsy();
+			expect(files.find(f => f.relativePath === 'İlk adımlar.md')?.untracked).toBe(true);
+			vi.mocked(repoManager.getActiveRepository).mockReturnValueOnce({
+				...repoManager.getRepositories()[0], rootPath: tmp.dir
+			});
+			const item = new ShelfOrStashTreeItem(stash.ref, vscode.TreeItemCollapsibleState.None, 'stashEntry', undefined, stash);
+			await shelfManager.previewShelfOrStashInteractive(item);
+			const resources = vi.mocked(vscode.commands.executeCommand).mock.calls.at(-1)?.[2] as [vscode.Uri, undefined, vscode.Uri][];
+			const preview = resources.find(row => row[0].fsPath.endsWith('İlk adımlar.md'))!;
+			expect((await scmProvider.provideTextDocumentContent(preview[2])).trim()).toBe('Taslak');
+		} finally {
+			tmp.cleanup();
+		}
+	});
+
+	it('does not report success when a stash fails to apply', async () => {
+		vi.spyOn(gitCli, 'applyStash').mockResolvedValue({ exitCode: 1, stderr: 'conflict', stdout: '' });
+		const item = new ShelfOrStashTreeItem('stash@{0}', vscode.TreeItemCollapsibleState.None, 'stashEntry', undefined, {
+			index: 0, ref: 'stash@{0}', branch: 'main', message: 'work', repoRoot: '/repo'
+		});
+		vi.mocked(vscode.window.showInformationMessage).mockClear();
+		await shelfManager.applyStashInteractive(item);
+		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('conflict'));
+		expect(vscode.window.showInformationMessage).not.toHaveBeenCalled();
+	});
+
 	it('accurately builds LCS partial stage patches with earlier insertions and applies cleanly on real Git', async () => {
 		const tmp = createTempRepo();
 		try {
@@ -493,8 +555,28 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 			tmp.cleanup();
 		}
 	});
+	it('stages additions after an unterminated index line without joining lines', async () => {
+		for (const [working, end, expected] of [
+			['base\nselected\nunselected\n', 1, 'base\nselected\n'],
+			['base\nselected\nunselected\n', 2, 'base\nselected\nunselected\n'],
+			['base\nselected', 1, 'base\nselected'],
+			['base\r\nselected\r\nunselected\r\n', 1, 'base\nselected\n'],
+		] as const) {
+			const tmp = createTempRepo();
+			try {
+				fsSync.writeFileSync(path.join(tmp.dir, 'app.ts'), 'base');
+				tmp.git('add', 'app.ts');
+				const patch = buildPartialStagePatch('app.ts', ['base'], working.split(/\r?\n/), 1, end, false, working.endsWith('\n'));
+				expect(patch).toBeDefined();
+				await gitCli.applyPatchToIndex(tmp.dir, patch!);
+				expect(execFileSync('git', ['show', ':app.ts'], { cwd: tmp.dir, encoding: 'utf8' })).toBe(expected);
+			} finally {
+				tmp.cleanup();
+			}
+		}
+	});
 
-	it('handles CommitToolViewProvider v2 messages, serializer, tree view, chips, and history in JSDOM', async () => {
+    it('handles CommitToolViewProvider v2 messages, serializer, tree view, chips, and history in JSDOM', async () => {
 		vi.spyOn(gitCli, 'stageFiles').mockResolvedValue(undefined);
 		vi.spyOn(gitCli, 'unstageFiles').mockResolvedValue(undefined);
 		vi.spyOn(gitCli, 'discardFileChanges').mockResolvedValue(undefined);
@@ -729,6 +811,7 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 		expect(merged).toContain('footer_theirs');
 
 		// 5. ThreeWayMergePanel resetToBase, switchFile & explainConflict
+		vi.spyOn(gitCli, 'conflictIndex').mockResolvedValue('unmerged');
 		vi.spyOn(gitCli, 'getConflictStages').mockResolvedValue({
 			repoRoot: '/repo', relativePath: 'src/c.ts',
 			baseContent: 'v=1', yoursContent: 'v=2', theirsContent: 'v=3', workingCopyContent: '<<<<<<<'

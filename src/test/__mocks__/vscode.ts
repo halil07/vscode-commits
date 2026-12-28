@@ -311,8 +311,8 @@ export const window = {
 	showQuickPick: vi.fn(async (_items: unknown, _options?: unknown) => undefined as unknown),
 	showOpenDialog: vi.fn(async (_options?: unknown) => undefined as Uri[] | undefined),
 	showTextDocument: vi.fn(async (_docOrUri: unknown, _options?: unknown) => ({})),
-	withProgress: vi.fn(async (_options: unknown, task: (progress: { report: () => void }, token: { isCancellationRequested: boolean }) => Promise<unknown>) => {
-		return task({ report: vi.fn() }, { isCancellationRequested: false });
+	withProgress: vi.fn(async (_options: unknown, task: (progress: { report: () => void }, token: { isCancellationRequested: boolean; onCancellationRequested: (listener: () => void) => { dispose: () => void } }) => Promise<unknown>) => {
+		return task({ report: vi.fn() }, { isCancellationRequested: false, onCancellationRequested: vi.fn(() => ({ dispose: vi.fn() })) });
 	}),
 	createWebviewPanel: vi.fn((_viewType: string, _title: string, _column: unknown, _options?: unknown) => {
 		const msgEmitter = new EventEmitter<unknown>();

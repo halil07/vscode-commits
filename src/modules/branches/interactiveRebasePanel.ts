@@ -141,10 +141,12 @@ export class InteractiveRebasePanel {
 			);
 
 			await this.scmProvider.refreshRepository(repoRoot);
-			if (res.exitCode === 0) {
+			if (res.exitCode === 0 && (await this.gitCli.getOperationState(repoRoot)).kind === 'rebase') {
+				vscode.window.showInformationMessage('Interactive Rebase paused. Amend if needed, then continue, skip, or abort.');
+			} else if (res.exitCode === 0) {
 				vscode.window.showInformationMessage('Interactive Rebase completed successfully.');
 			} else {
-				vscode.window.showWarningMessage(`Interactive Rebase paused (e.g. for edit/conflict): ${res.stderr.trim()}`);
+				vscode.window.showErrorMessage('Interactive Rebase failed: ' + res.stderr.trim());
 			}
 		} finally {
 			await fs.rm(tmpDir, { recursive: true, force: true });

@@ -126,7 +126,10 @@ exports.run = async () => {
 		await until(() => vscode.workspace.textDocuments.some(doc =>
 			doc.uri.fsPath === todo.fsPath && doc.getText().startsWith('reword ')), 'rebase edit');
 		await todoFrame.locator('#saveBtn').click();
-		await until(() => fs.readFileSync(todo.fsPath, 'utf8').startsWith('reword '), 'save rebase todo');
+		// The file can reach disk before VS Code clears the editor's dirty state.
+		await until(() => vscode.workspace.textDocuments.some(doc =>
+			doc.uri.fsPath === todo.fsPath && !doc.isDirty) &&
+			!vscode.window.tabGroups.activeTabGroup.activeTab?.isDirty && fs.readFileSync(todo.fsPath, 'utf8').startsWith('reword '), 'save rebase todo');
 		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
 		log('Visual rebase todo editor');
 		const activeGroup = () => vscode.window.tabGroups.activeTabGroup;
@@ -462,6 +465,16 @@ exports.run = async () => {
 		editor.selection = new vscode.Selection(2, 0, 2, 3);
 		await command('rollbackSelectedLines');
 		assert.equal(editor.document.lineAt(2).text, 'three');
+		assert.equal(editor.document.lineAt(0).text, 'ONE');
+		const indexed = editor.document.getText();
+		await editor.edit(edit => edit.insert(new vscode.Position(1, 0), 'temporary\n'));
+		editor.selection = new vscode.Selection(1, 0, 1, 5);
+		await command('rollbackSelectedLines');
+		assert.equal(editor.document.getText(), indexed);
+		await editor.edit(edit => edit.delete(new vscode.Range(1, 0, 2, 0)));
+		await command('revertQuickDiffChange', uri, [{ originalStartLineNumber: 2, originalEndLineNumber: 2, modifiedStartLineNumber: 1, modifiedEndLineNumber: 0 }], 0);
+		assert.equal(editor.document.getText(), indexed);
+		log('Restored inserted and deleted lines without losing staged edits');
 		await command('stageQuickDiffChange', uri, [{ originalStartLineNumber: 1, originalEndLineNumber: 1, modifiedStartLineNumber: 1, modifiedEndLineNumber: 1 }], 0);
 		await command('revertQuickDiffChange', uri, [{ originalStartLineNumber: 3, originalEndLineNumber: 3, modifiedStartLineNumber: 3, modifiedEndLineNumber: 3 }], 0);
 		await command('toggleAnnotateBlame');

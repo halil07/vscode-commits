@@ -61,6 +61,23 @@ describe('BranchWidgetService, ThreeWayMergePanel & InteractiveRebasePanel', () 
 		vi.spyOn(scmProvider, 'refreshRepository').mockResolvedValue(undefined);
 	});
 
+	it('does not pull into the current branch when Smart Checkout is cancelled', async () => {
+		const branch = {
+			name: 'demo/rota', isCurrent: false, isRemote: false, ahead: 0, behind: 0,
+			lastCommitHash: 'abc1234', lastCommitSubject: 'demo', isProtected: false
+		};
+		vi.spyOn(gitCli, 'getBranches').mockResolvedValue([branch]);
+		vi.spyOn(gitCli, 'checkoutBranch').mockRejectedValue(new Error('local changes would be overwritten by checkout'));
+		const update = vi.spyOn(gitCli, 'updateProject');
+		vi.mocked(vscode.window.showQuickPick)
+			.mockResolvedValueOnce({ label: 'demo/rota', branch } as vscode.QuickPickItem)
+			.mockResolvedValueOnce({ label: 'Checkout and Update', id: 'checkoutAndUpdate' } as vscode.QuickPickItem);
+		vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+		await branchWidget.showBranchesPopup();
+		expect(gitCli.checkoutBranch).toHaveBeenCalledOnce();
+		expect(update).not.toHaveBeenCalled();
+	});
+
 	it('updates BranchWidgetService status bar and executes top-level and submenu branch actions', async () => {
 		branchWidget.updateStatusBar();
 
@@ -205,7 +222,16 @@ describe('BranchWidgetService, ThreeWayMergePanel & InteractiveRebasePanel', () 
 		branchWidget.dispose();
 	});
 
+	it('does not open the merge editor on an ordinary file', async () => {
+		vi.spyOn(gitCli, 'conflictIndex').mockResolvedValue('');
+		vi.spyOn(scmProvider, 'getLatestChanges').mockReturnValue([]);
+		const stages = vi.spyOn(gitCli, 'getConflictStages');
+		await mergePanel.openForFile(vscode.Uri.file('/repo/ordinary.ts'));
+		expect(stages).not.toHaveBeenCalled();
+	});
+
 	it('opens ThreeWayMergePanel (both with URI and via conflict picker) and handles all resolution actions', async () => {
+		vi.spyOn(gitCli, 'conflictIndex').mockResolvedValue('unmerged');
 		vi.spyOn(gitCli, 'getConflictStages').mockResolvedValue({
 			repoRoot: '/repo',
 			relativePath: 'src/conflict.ts',
@@ -298,6 +324,8 @@ describe('BranchWidgetService, ThreeWayMergePanel & InteractiveRebasePanel', () 
 		// With baseSha: startRebase
 		await rebasePanel.openInteractiveRebase('c1111111');
 		const panel2 = vi.mocked(vscode.window.createWebviewPanel).mock.results.at(-1)?.value;
+		vi.spyOn(gitCli, 'getOperationState').mockResolvedValue({ kind: 'rebase', conflictCount: 0, label: 'Rebase in progress' });
+		vi.mocked(vscode.window.showInformationMessage).mockClear();
 		panel2.webview._fireMessage({
 			type: 'startRebase',
 			entries: [
@@ -322,5 +350,12 @@ describe('BranchWidgetService, ThreeWayMergePanel & InteractiveRebasePanel', () 
 
 		await new Promise(r => setTimeout(r, 20));
 		expect(gitCli.execGit).toHaveBeenCalled();
+		expect(vscode.window.showInformationMessage).toHaveBeenCalledWith(expect.stringContaining('Interactive Rebase paused'));
+		expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith('Interactive Rebase completed successfully.');
+		vi.mocked(gitCli.execGit).mockResolvedValue({ stdout: '', stderr: 'QA conflict', exitCode: 1 });
+		vi.mocked(vscode.window.showErrorMessage).mockClear();
+		panel2.webview._fireMessage({ type: 'startRebase', entries: [{ hash: 'c111111', shortHash: 'c111111', author: 'Alice', dateIso: '2026-10-19', subject: 'First commit', action: 'edit' }] });
+		await new Promise((r) => setTimeout(r, 20));
+		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Interactive Rebase failed: QA conflict');
 	});
 });

@@ -170,6 +170,12 @@ const exitCode = await new Promise((ok, fail) => {
 	}, 1000);
 	timer.unref();
 });
+// Git for Windows can keep the test runner's output pipe open through its agent.
+if (windows && !screenshots && !process.env.GPG_PATH) {
+	execFileSync('C:/Program Files/Git/usr/bin/gpgconf.exe', ['--homedir', env.GNUPGHOME, '--kill', 'gpg-agent'], {
+		env, stdio: 'pipe', timeout: 10000
+	});
+}
 const file = join(root, 'results.txt');
 const report = existsSync(file) ? readFileSync(file, 'utf8') : 'No report';
 process.stdout.write(report);

@@ -257,6 +257,8 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 		if (!entry) {
 			return;
 		}
+		const choice = await vscode.window.showWarningMessage(`Permanently delete Shelf entry "${entry.name}"? This cannot be undone.`, { modal: true }, 'Delete');
+		if (choice !== 'Delete') { return; }
 		const entries = await this.listShelfEntries(entry.repoRoot);
 		const remaining = entries.filter(e => e.id !== entry.id);
 		await this.saveShelfEntries(entry.repoRoot, remaining);
@@ -322,9 +324,13 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 		if (!stashRef) {
 			return;
 		}
-		await this.gitCli.applyStash(repo.rootPath, stashRef);
+		const result = await this.gitCli.applyStash(repo.rootPath, stashRef);
 		await this.scmProvider.refreshRepository(repo.rootPath);
 		this.refresh();
+		if (result.exitCode !== 0) {
+			void vscode.window.showErrorMessage(`Could not fully apply ${stashRef}. The stash was kept. ${result.stderr.trim() || result.stdout.trim()}`);
+			return;
+		}
 		vscode.window.showInformationMessage(`Applied ${stashRef} (kept in stash list).`);
 	}
 
@@ -386,17 +392,17 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 		if (!stashRef) {
 			return;
 		}
-		const files = await this.gitCli.getStashChangedFiles(repo.rootPath, stashRef).catch(() => []);
+		const files = await this.gitCli.getStashChangedFiles(repo.rootPath, stashRef);
 		if (files.length === 0) {
-			vscode.window.showInformationMessage(`No tracked file changes in ${stashRef}.`);
+			vscode.window.showInformationMessage(`No file changes in ${stashRef}.`);
 			return;
 		}
-		const resources = files.map(({ relativePath, oldRelativePath, status }) => [
+		const resources = files.map(({ relativePath, oldRelativePath, status, untracked }) => [
 			vscode.Uri.file(path.join(repo.rootPath, relativePath)),
 			status === 'A' ? undefined : this.scmProvider.createRevisionUri(repo.rootPath, oldRelativePath ?? relativePath, `${stashRef}^1`),
-			status === 'D' ? undefined : this.scmProvider.createRevisionUri(repo.rootPath, relativePath, stashRef)
+			status === 'D' ? undefined : this.scmProvider.createRevisionUri(repo.rootPath, relativePath, untracked ? stashRef + '^3' : stashRef)
 		]);
-		await vscode.commands.executeCommand('vscode.changes', `${stashRef} (${files.length} files)`, resources);
+		await vscode.commands.executeCommand('vscode.changes', stashRef, resources);
 	}
 
 	public getTreeItem(element: ShelfOrStashTreeItem): vscode.TreeItem {

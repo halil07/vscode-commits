@@ -31,7 +31,8 @@ export class ThreeWayMergePanel {
 			return;
 		}
 
-		if (!targetUri) {
+		if (!targetUri || targetUri.scheme !== 'file' ||
+			!await this.gitCli.conflictIndex(repo.rootPath, path.relative(repo.rootPath, targetUri.fsPath).split(path.sep).join('/'))) {
 			const conflicts = this.scmProvider.getLatestChanges(repo.rootPath).filter(c => c.isConflicted);
 			if (conflicts.length === 0) {
 				vscode.window.showInformationMessage('No conflicted files detected in the repository.');
@@ -49,24 +50,33 @@ export class ThreeWayMergePanel {
 
 		let currentUri = targetUri;
 		let relPath = path.relative(repo.rootPath, currentUri.fsPath).replace(/\\/g, '/');
+		let indexState = '';
 		let baseContent = '';
 		let yoursContent = '';
 		let theirsContent = '';
 		let initialRegions: Diff3Region[] = [];
 		let regions: Diff3Region[] = [];
 
-		const loadFile = async (fileUri: vscode.Uri): Promise<void> => {
+		const loadFile = async (fileUri: vscode.Uri): Promise<boolean> => {
+			const nextPath = path.relative(repo.rootPath, fileUri.fsPath).split(path.sep).join('/');
+			const state = await this.gitCli.conflictIndex(repo.rootPath, nextPath);
+			if (!state) {
+				vscode.window.showWarningMessage('This file is no longer conflicted.');
+				return false;
+			}
+			const stages = await this.gitCli.getConflictStages(repo.rootPath, nextPath);
+			indexState = state;
 			currentUri = fileUri;
-			relPath = path.relative(repo.rootPath, fileUri.fsPath).replace(/\\/g, '/');
-			const stages = await this.gitCli.getConflictStages(repo.rootPath, relPath);
+			relPath = nextPath;
 			baseContent = stages.baseContent;
 			yoursContent = stages.yoursContent;
 			theirsContent = stages.theirsContent;
 			initialRegions = Diff3Engine.computeRegions(baseContent, yoursContent, theirsContent);
 			regions = initialRegions.map(r => ({ ...r, resolvedLines: [...r.resolvedLines] }));
+			return true;
 		};
 
-		await loadFile(currentUri);
+		if (!await loadFile(currentUri)) { return; }
 
 		const panel = vscode.window.createWebviewPanel(
 			'commitPro3WayMerge',
@@ -113,7 +123,27 @@ export class ThreeWayMergePanel {
 			}
 		};
 
+		let saving = false;
+		const save = async (content: string, message: string) => {
+			if (saving) { return; }
+			saving = true;
+			try {
+				const file = currentUri;
+				const expected = indexState;
+				if (await this.gitCli.conflictIndex(repo.rootPath, relPath) !== expected || file !== currentUri) {
+					vscode.window.showWarningMessage('Conflict changed. Reopen the merge editor before saving.');
+					return;
+				}
+				await fs.writeFile(file.fsPath, content, 'utf8');
+				await this.gitCli.stageFiles(repo.rootPath, [relPath]);
+				await advanceOrDispose(message);
+			} finally {
+				saving = false;
+			}
+		};
+
 		panel.webview.onDidReceiveMessage(async msg => {
+			if (saving) { return; }
 			switch (msg.type) {
 				case 'ready':
 					sendState();
@@ -173,17 +203,11 @@ export class ThreeWayMergePanel {
 				}
 
 				case 'acceptAllYours':
-					await fs.writeFile(currentUri.fsPath, yoursContent, 'utf8');
-					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
-					vscode.window.showInformationMessage(`Accepted Yours (Local) for ${relPath} and marked resolved.`);
-					await advanceOrDispose(`Accepted Yours for ${relPath}`);
+					await save(yoursContent, `Accepted Yours for ${relPath}`);
 					break;
 
 				case 'acceptAllTheirs':
-					await fs.writeFile(currentUri.fsPath, theirsContent, 'utf8');
-					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
-					vscode.window.showInformationMessage(`Accepted Theirs (Incoming) for ${relPath} and marked resolved.`);
-					await advanceOrDispose(`Accepted Theirs for ${relPath}`);
+					await save(theirsContent, `Accepted Theirs for ${relPath}`);
 					break;
 
 				case 'resolveRegion': {
@@ -212,9 +236,7 @@ export class ThreeWayMergePanel {
 					const finalContent = typeof msg.mergedText === 'string'
 						? msg.mergedText
 						: Diff3Engine.buildMergedContent(regions);
-					await fs.writeFile(currentUri.fsPath, finalContent, 'utf8');
-					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
-					await advanceOrDispose('Merge result saved and staged');
+					await save(finalContent, 'Merge result saved and staged');
 					break;
 				}
 			}

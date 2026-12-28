@@ -122,12 +122,15 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 						await this.gitCli.stageFiles(repo.rootPath, [relPath]);
 						await this.scmProvider.refreshRepository(repo.rootPath);
 					} else if (msg.action === 'unstage') {
-						await this.gitCli.unstageFiles(repo.rootPath, [relPath]);
+						const change = this.scmProvider.getLatestChanges(repo.rootPath).find(c => c.relativePath === relPath);
+						const paths = change?.indexStatus === 'R' && change.originalRelativePath
+							? [relPath, change.originalRelativePath] : [relPath];
+						await this.gitCli.unstageFiles(repo.rootPath, paths);
 						await this.scmProvider.refreshRepository(repo.rootPath);
 					} else if (msg.action === 'moveChangelist') {
 						await vscode.commands.executeCommand('commitPro.moveToChangelist', { resourceUri: uri });
 					} else if (msg.action === 'shelve') {
-						await vscode.commands.executeCommand('commitPro.shelveChanges');
+						await vscode.commands.executeCommand('commitPro.shelveChanges', { resourceUri: uri });
 					} else if (msg.action === 'ignore') {
 						await vscode.commands.executeCommand('commitPro.addToGitignore', { resourceUri: uri });
 					} else if (msg.action === 'rollback') {

@@ -23,6 +23,7 @@ export class QualityGatesService {
 		const warnings: string[] = [];
 		const todoItems: { file: string; line: number; text: string }[] = [];
 		const secretFindings: SecretFinding[] = [];
+		const analysisChangedFiles: string[] = [];
 		const todoDiffOnly = vscode.workspace
 			.getConfiguration('commitPro.qualityGates')
 			.get<boolean>('todoDiffOnly', false);
@@ -41,7 +42,7 @@ export class QualityGatesService {
 					continue;
 				}
 			}
-
+            const analysisBefore = options.analyzeCode && (options.reformatCode || options.optimizeImports) ? await vscode.workspace.openTextDocument(fileUri).then(doc => ({ doc, text: doc.getText() }), () => undefined) : undefined;
 			if (options.reformatCode) {
 				await this.formatDocumentIfSupported(fileUri);
 			}
@@ -50,7 +51,7 @@ export class QualityGatesService {
 				await this.optimizeImportsIfSupported(fileUri);
 			}
 
-			if (options.analyzeCode) {
+            if (analysisBefore && analysisBefore.text !== analysisBefore.doc.getText()) { analysisChangedFiles.push(relPath); } else if (options.analyzeCode) {
 				const diagnostics = vscode.languages.getDiagnostics(fileUri);
 				for (const diag of diagnostics) {
 					if (diag.severity === vscode.DiagnosticSeverity.Error) {
@@ -104,14 +105,13 @@ export class QualityGatesService {
 				}
 			}
 		}
-
+        if (analysisChangedFiles.length > 0) { warnings.push(`Diagnostics may be stale after pre-commit edits: ${analysisChangedFiles.join(', ')}`); await vscode.window.showWarningMessage(`Pre-commit edits changed ${analysisChangedFiles.join(', ')}. Diagnostics may be out of date. Review Problems and retry after they update.`, { modal: true }); return { proceed: false, summary: { passed: false, errors, warnings, todoItems, secretFindings } }; }
 		if (secretFindings.length > 0) {
 			const first = secretFindings[0];
 			const choice = await vscode.window.showWarningMessage(
 				`Secret Scanner detected ${secretFindings.length} potential credential(s) (e.g. ${first.rule} in ${first.file}:${first.line}). Commit anyway?`,
 				{ modal: true },
 				'Commit Anyway',
-				'Cancel'
 			);
 			if (choice !== 'Commit Anyway') {
 				return {
@@ -126,7 +126,6 @@ export class QualityGatesService {
 				`Code Analysis found ${errors.length} error(s) in files being committed (e.g. ${errors[0]}). Commit anyway?`,
 				{ modal: true },
 				'Commit Anyway',
-				'Cancel'
 			);
 			if (choice !== 'Commit Anyway') {
 				return {
@@ -142,7 +141,6 @@ export class QualityGatesService {
 				`Check TODO found ${todoItems.length} TODO/FIXME item(s) (e.g. ${firstTodo}). Proceed with commit?`,
 				{ modal: true },
 				'Commit Anyway',
-				'Cancel'
 			);
 			if (choice !== 'Commit Anyway') {
 				return {
@@ -184,14 +182,14 @@ export class QualityGatesService {
 				'vscode.executeCodeActionProvider',
 				fileUri,
 				new vscode.Range(0, 0, doc.lineCount - 1, doc.lineAt(doc.lineCount - 1).text.length),
-				vscode.CodeActionKind.SourceOrganizeImports.value
+				vscode.CodeActionKind.SourceOrganizeImports.value, 1
 			);
 			if (actions && actions.length > 0) {
-				const first = actions[0] as vscode.CodeAction;
-				if (first.edit) {
-					await vscode.workspace.applyEdit(first.edit);
-					await doc.save();
-				}
+				const first = actions[0];
+				if ('edit' in first && first.edit) {await vscode.workspace.applyEdit(first.edit);}
+				const command = typeof first.command === 'string' ? first as vscode.Command : first.command;
+				if (command) {await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));}
+				await doc.save();
 			}
 		} catch {
 			// Organize imports not supported for this language

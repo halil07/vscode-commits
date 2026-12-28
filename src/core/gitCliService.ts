@@ -563,6 +563,11 @@ export class GitCliService implements vscode.Disposable {
 		return exitCode === 0 ? stdout : '';
 	}
 
+	public async conflictIndex(repoRoot: string, relativePath: string): Promise<string> {
+		const { stdout } = await this.execGit(repoRoot, ['--literal-pathspecs', 'ls-files', '-u', '-z', '--', relativePath]);
+		return stdout.split('\0').filter(row => row.slice(row.indexOf('\t') + 1) === relativePath).join('\0');
+	}
+
 	public async getConflictStages(repoRoot: string, relativePath: string): Promise<ConflictStages> {
 		const normalizedPath = relativePath.replace(/\\/g, '/');
 		const [baseContent, yoursContent, theirsContent] = await Promise.all([
@@ -605,7 +610,8 @@ export class GitCliService implements vscode.Disposable {
 		if (filter?.branch && filter.branch.trim() && filter.branch !== 'ALL') {
 			args.push(filter.branch.trim());
 		} else {
-			args.push('--all');
+			// Stash parents are implementation snapshots, not branch commits.
+			args.push('--exclude=refs/stash', '--all');
 		}
 
 		if (filter?.firstParent) {
@@ -799,7 +805,7 @@ export class GitCliService implements vscode.Disposable {
 		const templatePath = stdout.trim();
 		const resolved = path.isAbsolute(templatePath) ? templatePath : path.join(repoRoot, templatePath);
 		try {
-			return await fs.readFile(resolved, 'utf8');
+			return (await fs.readFile(resolved, 'utf8')).replace(/^\uFEFF/, '');
 		} catch {
 			return '';
 		}
@@ -983,7 +989,9 @@ export class GitCliService implements vscode.Disposable {
 			if (!line.trim()) {
 				continue;
 			}
-			const [ref, subject] = line.split('|');
+			const separator = line.indexOf('|');
+			const ref = separator < 0 ? line : line.slice(0, separator);
+			const subject = separator < 0 ? '' : line.slice(separator + 1);
 			const indexMatch = /stash@\{(\d+)\}/.exec(ref || '');
 			const index = indexMatch ? parseInt(indexMatch[1], 10) : stashes.length;
 			stashes.push({
@@ -1024,13 +1032,19 @@ export class GitCliService implements vscode.Disposable {
 		await this.execGit(repoRoot, ['stash', 'branch', branchName, stashRef]);
 	}
 
-	public async getStashChangedFiles(repoRoot: string, stashRef: string): Promise<CommitFileDelta[]> {
-		const { stdout, exitCode } = await this.execGit(
+	public async getStashChangedFiles(repoRoot: string, stashRef: string): Promise<(CommitFileDelta & { untracked?: boolean })[]> {
+		const { stdout } = await this.execGit(
 			repoRoot,
-			['stash', 'show', '--name-status', '-z', '--include-untracked', stashRef],
-			{ allowNonZeroExit: true }
+			['stash', 'show', '--name-status', '-z', '--include-untracked', stashRef]
 		);
-		return exitCode === 0 ? this.parseNameStatusZ(stdout) : [];
+		const files = this.parseNameStatusZ(stdout);
+		if (!files.some(file => file.status === 'A')) { return files; }
+		// Git stores untracked files in a separate third parent of the stash.
+		const extra = await this.execGit(repoRoot, ['ls-tree', '-r', '-z', '--name-only', stashRef + '^3'],
+			{ allowNonZeroExit: true });
+		const untracked = new Set(extra.stdout.split('\0'));
+		return files.map(file => file.status === 'A' && untracked.has(file.relativePath)
+			? { ...file, untracked: true } : file);
 	}
 
 	public async createDiffPatch(repoRoot: string, relativePaths?: string[]): Promise<string> {
