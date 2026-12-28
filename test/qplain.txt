@@ -1,0 +1,9 @@
+ready docs: CommitLoom için uygulamalı deneme rehberi
+loaded docs: CommitLoom için uygulamalı deneme rehberi
+docs: durak notları
+
+Hat değişikliği.
+
+history docs: durak notları
+PASS subject and body
+PASS

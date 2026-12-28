@@ -1,0 +1,6 @@
+push demo-v0.1.0
+demo-v0.2.0 17ba1a0970ae7a2dac9034100e1a7f16a56d0d94	refs/tags/demo-v0.2.0
+beb252c01b559244eddfc8d5ab5b17f585c7e91f	refs/tags/demo-v0.2.0^{}
+both demo-v0.1.0 
+local  
+PASS

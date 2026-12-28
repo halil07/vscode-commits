@@ -1,0 +1,9 @@
+branch docs: CommitLoom için uygulamalı deneme rehberi
+created docs: CommitLoom için uygulamalı deneme rehberi
+PASS tag on branch
+working docs: CommitLoom için uygulamalı deneme rehberi
+stage docs: CommitLoom için uygulamalı deneme rehberi
+PASS staged
+unstage docs: CommitLoom için uygulamalı deneme rehberi
+PASS unstaged
+PASS

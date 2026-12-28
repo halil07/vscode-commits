@@ -1,0 +1,19 @@
+Source Control
+Changes
+rotaC:\…\commitloom-qa-4nnkVW
+Commit staged changes (Ctrl+Enter)
+Staged Changes
+2
+.gitmodules
+rotalibs
+rotalibs
+No changes
+Shelf & Stashes
+Git Worktrees
+Repositories & Submodules
+rotaqa/base (↑0 ↓0) [Sync]
+Submodule: libs/rota97e1597c (heads/master)
+Remote: origin<ROTA>\origin.git
+rotamaster (↑0 ↓0) [Sync]
+Remote: origin<ROTA>\origin.git
+PASS

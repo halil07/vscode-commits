@@ -1,0 +1,23 @@
+satir.txt-before test: satır sonları
+satir.txt-after test: satır sonları
+i/lf    w/lf    attr/text=auto eol=lf 	satir.txt
+"Başlangıç\nseçilen\n"
+PASS satir.txt
+satir.txt-index test: satır sonları
+satir.txt-working test: satır sonları
+blok.txt-before test: satır sonları
+quick test: satır sonları
+blok.txt-after test: satır sonları
+i/lf    w/lf    attr/text=auto eol=lf 	blok.txt
+"Başlangıç\nseçilen\nbekleyen"
+PASS blok.txt
+blok.txt-index test: satır sonları
+PASS empty working diff
+windows.txt-before test: satır sonları
+windows.txt-after test: satır sonları
+i/crlf  w/crlf  attr/-text            	windows.txt
+"1\r\n2\r\n3\r\n4\r\n5\r\n6\r\nseçilen\r\n"
+PASS windows.txt
+windows.txt-index test: satır sonları
+windows.txt-working test: satır sonları
+PASS

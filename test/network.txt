@@ -1,0 +1,10 @@
+rebase test: gece hatları rebase
+docs: güzergâh rebase
+docs: CommitLoom için uygulamalı deneme rehberi
+merge Merge branch 'qa/base' of <ROTA>\origin into qa/base
+test: gece hatları merge
+docs: güzergâh merge
+reset docs: güzergâh reset
+docs: güzergâh merge
+docs: güzergâh rebase
+PASS

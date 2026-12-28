@@ -1,0 +1,3 @@
+PASS hook rejected
+PASS test hook skipped
+PASS

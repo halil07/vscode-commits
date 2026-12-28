@@ -1,0 +1,7 @@
+blocked first commit
+Notifications
+Protected Branch Shield: 'Edit Commit Message (Reword)' is blocked on protected branch 'master'.
+PASS protected unchanged
+result docs: ilk kayıt
+PASS tree intact
+PASS

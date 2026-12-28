@@ -1,0 +1,51 @@
+inline fix: Unicode normalleştirme
+on fix: Unicode normalleştirme
+off fix: Unicode normalleştirme
+range fix: Unicode normalleştirme
+# src/search.js · 2–2
+
+commit 862bd00f0a310292e25ac1c6b87f68b8aafe1135
+Author: Rota QA <qa@example.invalid>
+Date:   Mon Dec 28 23:30:22 2026 +0300
+
+    fix: Unicode normalleştirme
+
+diff --git a/src/search.js b/src/search.js
+--- a/src/search.js
++++ b/src/search.js
+@@ -2,1 +2,1 @@
+-  return text.trim().toLocaleLowerCase('tr-TR');
++  return text.normalize('NFC').trim().toLocaleLowerCase('tr-TR');
+
+commit d36dc705b79d5651bcc0581308603c73e5062b6e
+Author: Ece Demir <ece@example.invalid>
+Date:   Mon Dec 28 21:01:21 2026 +0300
+
+    fix(search): Türkçe büyük harfleri ve boşlukları destekle
+
+diff --git a/src/search.js b/src/search.js
+--- a/src/search.js
++++ b/src/search.js
+@@ -0,0 +2,1 @@
++  return te
+history fix: Unicode normalleştirme
+Rows 3
+detail fix: Unicode normalleştirme
+diff fix: Unicode normalleştirme
+git log -L 2,2:src/search.js
+862bd00 fix: Unicode normalleştirme
+
+diff --git a/src/search.js b/src/search.js
+--- a/src/search.js
++++ b/src/search.js
+@@ -2,1 +2,1 @@
+-  return text.trim().toLocaleLowerCase('tr-TR');
++  return text.normalize('NFC').trim().toLocaleLowerCase('tr-TR');
+d36dc70 fix(search): Türkçe büyük harfleri ve boşlukları destekle
+
+diff --git a/src/search.js b/src/search.js
+--- a/src/search.js
++++ b/src/search.js
+@@ -0,0 +2,1 @@
++  return text.trim().toLocaleLowerCase('tr-TR');
+PASS

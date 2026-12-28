@@ -1,0 +1,16 @@
+before docs: CommitLoom için uygulamalı deneme rehberi
+away docs: CommitLoom için uygulamalı deneme rehberi
+PASS rolled back
+returned docs: CommitLoom için uygulamalı deneme rehberi
+PASS returned
+shelf-1798489800221.patch,shelf-index.json
+both docs: CommitLoom için uygulamalı deneme rehberi
+shelf-1798489800221.patch,shelf-1798489806195.patch
+afterCancel docs: CommitLoom için uygulamalı deneme rehberi
+shelf-1798489800221.patch,shelf-1798489806195.patch
+PASS Cancel
+afterDelete docs: CommitLoom için uygulamalı deneme rehberi
+shelf-1798489800221.patch
+PASS Delete
+shelf-index.json → 1 kayıt, İlk not. Yama ve çalışma metni korundu.
+PASS

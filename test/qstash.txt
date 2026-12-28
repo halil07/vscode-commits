@@ -1,0 +1,22 @@
+before docs: CommitLoom için uygulamalı deneme rehberi
+save-result docs: CommitLoom için uygulamalı deneme rehberi
+stash@{0}: On qa/base: Arama notu
+stash@{1}: On demo/rota: Rota | gece seferleri ve arama önerileri
+apply-result docs: CommitLoom için uygulamalı deneme rehberi
+stash@{0}: On qa/base: Arama notu
+stash@{1}: On demo/rota: Rota | gece seferleri ve arama önerileri
+PASS keep
+removed docs: CommitLoom için uygulamalı deneme rehberi
+PASS other retained
+new-result docs: CommitLoom için uygulamalı deneme rehberi
+stash@{0}: On qa/base: Hazır not
+stash@{1}: On demo/rota: Rota | gece seferleri ve arama önerileri
+pop-result docs: CommitLoom için uygulamalı deneme rehberi
+stash@{0}: On demo/rota: Rota | gece seferleri ve arama önerileri
+PASS index restored
+third-result docs: CommitLoom için uygulamalı deneme rehberi
+stash@{0}: On qa/base: Dal notu
+stash@{1}: On demo/rota: Rota | gece seferleri ve arama önerileri
+created docs: CommitLoom için uygulamalı deneme rehberi
+PASS new branch
+PASS

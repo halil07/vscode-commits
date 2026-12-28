@@ -1,0 +1,10 @@
+untracked docs: CommitLoom için uygulamalı deneme rehberi
+rule docs: CommitLoom için uygulamalı deneme rehberi
+.gitignore:5:ornekkayit.txt	ornekkayit.txt
+restored docs: CommitLoom için uygulamalı deneme rehberi
+PASS visible again
+both docs: CommitLoom için uygulamalı deneme rehberi
+PASS added
+removed docs: CommitLoom için uygulamalı deneme rehberi
+PASS removed
+PASS

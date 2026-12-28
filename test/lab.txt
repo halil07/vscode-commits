@@ -1,0 +1,200 @@
+001-provider
+002-stage
+003-index
+004-working
+005-staged
+006-unstage
+007-check
+008-provider
+Source Control with git.enabled=false and switch back
+Activated 1.151.1
+009-secret
+Live secret diagnostics
+010-todo
+Visual rebase todo editor
+Reflog and history tabs
+011-context
+Multi-file commit changes
+Commit retained next to diff
+012-sources
+013-draft
+Local draft reviewed
+014-ready
+015-prefix
+016-panel
+Panel commit
+017-sent
+018-preview
+019-confirm
+020-result
+Ran status through Git Commands, pinned worktree
+Status bar and editor navigation
+Log rows 2
+021-files
+Commits retained next to diff
+022-console
+light vscode-light
+contrast vscode-high-contrast
+hcLight vscode-high-contrast-light
+dark vscode-dark
+023-rollback
+Rollback
+024-message
+025-gate
+TODO gate cancelled
+026-message
+027-gate
+Diagnostics gate cancelled
+028-message
+029-gate
+Formatting and organize imports
+Start newChangelist
+030-newChangelist
+031-newChangelist
+newChangelist
+Start moveToChangelist
+032-moveToChangelist
+moveToChangelist
+Start setActiveChangelist
+033-setActiveChangelist
+setActiveChangelist
+Start deleteChangelist
+034-deleteChangelist
+deleteChangelist
+Start manageDirectoryMappings
+035-manageDirectoryMappings
+manageDirectoryMappings
+Start manageDirectoryMappings
+036-manageDirectoryMappings
+manageDirectoryMappings
+Start manageRemotes
+037-manageRemotes
+038-manageRemotes
+039-manageRemotes
+manageRemotes
+Start manageRemotes
+040-manageRemotes
+041-Remove
+manageRemotes
+Start stashChanges
+042-stashChanges
+stashChanges
+Start previewShelfOrStash
+043-previewShelfOrStash
+previewShelfOrStash
+Start applyStash
+044-applyStash
+applyStash
+Start dropStash
+045-dropStash
+046-DropStash
+dropStash
+Start stashChanges
+047-stashChanges
+stashChanges
+Start branchFromStash
+048-branchFromStash
+049-branchFromStash
+branchFromStash
+Start stashChanges
+050-stashChanges
+stashChanges
+Start unstashChanges
+051-unstashChanges
+unstashChanges
+Stash pop restored the Git index
+Start shelveChanges
+052-shelveChanges
+053-shelveChanges
+shelveChanges
+Start unshelveChanges
+054-unshelveChanges
+unshelveChanges
+Start deleteShelfEntry
+055-deleteShelfEntry
+056-Cancel
+deleteShelfEntry
+Start deleteShelfEntry
+057-deleteShelfEntry
+058-Delete
+deleteShelfEntry
+Start commit
+059-commit
+commit
+Start undoLastCommit
+060-UndoCommit
+undoLastCommit
+Start commitAndPush
+061-commitAndPush
+commitAndPush
+Start updateProject
+062-updateProject
+updateProject
+Start updateProject
+063-updateProject
+updateProject
+Start createWorktree
+064-createWorktree
+065-createWorktree
+066-createWorktree
+067-StayHere
+createWorktree
+068-open
+Opened worktree in second window
+Start deleteWorktree
+069-deleteWorktree
+070-Remove
+deleteWorktree
+071-selection
+Selected lines and Quick Diff preserved exact EOF bytes
+072-partial
+Restored inserted and deleted lines without losing staged edits
+073-range
+Start commit
+074-commit
+commit
+Start showBranchesPopup
+075-showBranchesPopup
+076-showBranchesPopup
+showBranchesPopup
+077-signed
+Verified GPG, sign-off and author
+078-amend
+Start push
+079-push
+push
+080-ignore
+081-ignore
+Local exclusion
+082-rebase
+Interactive rebase
+083-merge
+084-magic
+085-simple
+086-resolved
+Start commit
+087-commit
+commit
+Merge
+088-tag
+089-tag
+090-tag
+Tag from graph
+Start showBranchesPopup
+091-showBranchesPopup
+092-showBranchesPopup
+showBranchesPopup
+093-protected
+Protected branch
+094-init
+095-Creategitignore
+Initialized nested repository
+Start showBranchesPopup
+096-showBranchesPopup
+097-showBranchesPopup
+showBranchesPopup
+Synchronized two repositories
+098-multi
+Commit panel repository switch
+Exercised 47 palette commands
+PASS

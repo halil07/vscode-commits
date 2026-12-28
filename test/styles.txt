@@ -1,0 +1,8 @@
+detailed=false
+fix(search): Türkçe karakterleri normalleştir
+detailed=true
+fix(search): Türkçe karakterleri normalleştir
+
+- Unicode biçimini aramadan önce eşitle
+- Türkçe arama testlerini ekle
+PASS

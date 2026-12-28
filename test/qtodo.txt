@@ -1,0 +1,6 @@
+staged docs: CommitLoom için uygulamalı deneme rehberi
+done docs: yapılacaklar
+only docs: yapılacaklar
+PASS only todo
+?? bekleyen.txt
+PASS

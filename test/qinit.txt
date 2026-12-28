@@ -1,0 +1,7 @@
+folder docs: CommitLoom için uygulamalı deneme rehberi
+choose docs: CommitLoom için uygulamalı deneme rehberi
+roots docs: CommitLoom için uygulamalı deneme rehberi
+created docs: CommitLoom için uygulamalı deneme rehberi
+PASS init
+git -C ikinci branch --show-current → master
+PASS

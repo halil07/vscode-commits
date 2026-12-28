@@ -1,0 +1,4 @@
+qa: C
+qa: A
+docs: CommitLoom için uygulamalı deneme rehberi
+PASS

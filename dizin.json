@@ -1,0 +1,379 @@
+{
+  "version": "1.2.1",
+  "commands": [
+    {
+      "command": "commitPro.refresh",
+      "title": "Refresh Commits & Branches",
+      "lesson": "01-baslangic",
+      "step": 4
+    },
+    {
+      "command": "commitPro.focusLogWindow",
+      "title": "Open Commits in Editor",
+      "lesson": "07-gecmis",
+      "keys": {
+        "command": "commitPro.focusLogWindow",
+        "key": "alt+9",
+        "mac": "cmd+9",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      "step": 1
+    },
+    {
+      "command": "commitPro.showBranchesPopup",
+      "title": "Branches... (Branch Switcher & Operations)",
+      "lesson": "09-dallar",
+      "step": 1
+    },
+    {
+      "command": "commitPro.updateProject",
+      "title": "Update Project... (Ctrl+T)",
+      "lesson": "16-uzak",
+      "keys": {
+        "command": "commitPro.updateProject",
+        "key": "ctrl+t",
+        "mac": "cmd+t",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      "step": 8
+    },
+    {
+      "command": "commitPro.fetch",
+      "title": "Fetch All Remotes",
+      "lesson": "16-uzak",
+      "step": 7
+    },
+    {
+      "command": "commitPro.push",
+      "title": "Push... (Ctrl+Shift+K)",
+      "lesson": "16-uzak",
+      "keys": {
+        "command": "commitPro.push",
+        "key": "ctrl+shift+k",
+        "mac": "cmd+shift+k",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      "step": 12
+    },
+    {
+      "command": "commitPro.openThreeWayMerge",
+      "title": "Resolve Conflicts in 3-Pane Merge Editor...",
+      "lesson": "10-birlestirme",
+      "step": 4
+    },
+    {
+      "command": "commitPro.interactiveRebase",
+      "title": "Interactively Rebase from Here...",
+      "lesson": "12-rebase",
+      "step": 6
+    },
+    {
+      "command": "commitPro.toggleAnnotateBlame",
+      "title": "Annotate with Git Blame",
+      "lesson": "08-inceleme",
+      "step": 14
+    },
+    {
+      "command": "commitPro.showFileHistory",
+      "title": "Show History for Current File (git log --follow)",
+      "lesson": "08-inceleme",
+      "step": 15
+    },
+    {
+      "command": "commitPro.showSelectionHistory",
+      "title": "Show History for Selection (git log -L)",
+      "lesson": "08-inceleme",
+      "step": 16
+    },
+    {
+      "command": "commitPro.undoLastCommit",
+      "title": "Undo Last Commit (Soft Reset HEAD~1)",
+      "lesson": "11-kurtarma",
+      "step": 7
+    },
+    {
+      "command": "commitPro.createWorktree",
+      "title": "New Git Worktree...",
+      "lesson": "17-worktree",
+      "step": 1
+    },
+    {
+      "command": "commitPro.focusCommitWindow",
+      "title": "Open Commit in Editor",
+      "lesson": "01-baslangic",
+      "keys": {
+        "command": "commitPro.focusCommitWindow",
+        "key": "alt+0",
+        "mac": "cmd+0",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      "step": 5
+    },
+    {
+      "command": "commitPro.commit",
+      "title": "Commit Active Changelist or Index…",
+      "lesson": "05-mesaj",
+      "step": 15
+    },
+    {
+      "command": "commitPro.commitAndPush",
+      "title": "Commit Active Changelist or Index and Push…",
+      "lesson": "05-mesaj",
+      "keys": {
+        "command": "commitPro.commitAndPush",
+        "key": "ctrl+alt+k",
+        "mac": "cmd+alt+k",
+        "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
+      },
+      "step": 16
+    },
+    {
+      "command": "commitPro.initRepository",
+      "title": "Initialize Git Repository…",
+      "lesson": "18-depolar",
+      "step": 1
+    },
+    {
+      "command": "commitPro.manageDirectoryMappings",
+      "title": "Manage Directory Mappings…",
+      "lesson": "18-depolar",
+      "step": 3
+    },
+    {
+      "command": "commitPro.manageRemotes",
+      "title": "Manage Remotes…",
+      "lesson": "16-uzak",
+      "step": 1
+    },
+    {
+      "command": "commitPro.addToGitignore",
+      "title": "Ignore File…",
+      "lesson": "06-kontroller",
+      "step": 9
+    },
+    {
+      "command": "commitPro.newChangelist",
+      "title": "New Changelist…",
+      "lesson": "04-listeler",
+      "step": 1
+    },
+    {
+      "command": "commitPro.setActiveChangelist",
+      "title": "Switch Changelist…",
+      "lesson": "04-listeler",
+      "step": 6
+    },
+    {
+      "command": "commitPro.deleteChangelist",
+      "title": "Delete Changelist…",
+      "lesson": "04-listeler",
+      "step": 7
+    },
+    {
+      "command": "commitPro.moveToChangelist",
+      "title": "Move File to Changelist…",
+      "lesson": "04-listeler",
+      "step": 3
+    },
+    {
+      "command": "commitPro.toggleStagingMode",
+      "title": "Switch Between Changelists and Git Index",
+      "lesson": "02-ilk-commit",
+      "step": 7
+    },
+    {
+      "command": "commitPro.stageResource",
+      "title": "Stage File",
+      "lesson": "02-ilk-commit",
+      "step": 1
+    },
+    {
+      "command": "commitPro.unstageResource",
+      "title": "Unstage File",
+      "lesson": "02-ilk-commit",
+      "step": 5
+    },
+    {
+      "command": "commitPro.rollbackResource",
+      "title": "Roll Back File…",
+      "lesson": "03-farklar",
+      "step": 16
+    },
+    {
+      "command": "commitPro.rollbackSelectedLines",
+      "title": "Roll Back Selected Lines…",
+      "lesson": "03-farklar",
+      "step": 7
+    },
+    {
+      "command": "commitPro.stageSelectedLines",
+      "title": "Stage Selected Lines",
+      "lesson": "03-farklar",
+      "step": 6
+    },
+    {
+      "command": "commitPro.stageQuickDiffChange",
+      "title": "Stage Hunk (Quick Diff)",
+      "lesson": "03-farklar",
+      "step": 9
+    },
+    {
+      "command": "commitPro.revertQuickDiffChange",
+      "title": "Revert Hunk (Quick Diff)",
+      "lesson": "03-farklar",
+      "step": 9
+    },
+    {
+      "command": "commitPro.openFileDiff",
+      "title": "Show Working Tree Diff",
+      "lesson": "03-farklar",
+      "step": 5
+    },
+    {
+      "command": "commitPro.shelveChanges",
+      "title": "Shelve Changes…",
+      "lesson": "15-shelf",
+      "step": 1
+    },
+    {
+      "command": "commitPro.unshelveChanges",
+      "title": "Unshelve Changes…",
+      "lesson": "15-shelf",
+      "step": 7
+    },
+    {
+      "command": "commitPro.deleteShelfEntry",
+      "title": "Delete Shelf Entry…",
+      "lesson": "15-shelf",
+      "step": 9
+    },
+    {
+      "command": "commitPro.stashChanges",
+      "title": "Stash Changes…",
+      "lesson": "14-stash",
+      "step": 1
+    },
+    {
+      "command": "commitPro.unstashChanges",
+      "title": "Pop Stash…",
+      "lesson": "14-stash",
+      "step": 10
+    },
+    {
+      "command": "commitPro.applyStash",
+      "title": "Apply Stash (Keep)…",
+      "lesson": "14-stash",
+      "step": 4
+    },
+    {
+      "command": "commitPro.dropStash",
+      "title": "Drop Stash…",
+      "lesson": "14-stash",
+      "step": 5
+    },
+    {
+      "command": "commitPro.branchFromStash",
+      "title": "Create Branch from Stash…",
+      "lesson": "14-stash",
+      "step": 7
+    },
+    {
+      "command": "commitPro.previewShelfOrStash",
+      "title": "Preview Shelf / Stash Changes…",
+      "lesson": "14-stash",
+      "step": 2
+    },
+    {
+      "command": "commitPro.openWorktree",
+      "title": "Open Worktree…",
+      "lesson": "17-worktree",
+      "step": 6
+    },
+    {
+      "command": "commitPro.deleteWorktree",
+      "title": "Remove Worktree…",
+      "lesson": "17-worktree",
+      "step": 8
+    },
+    {
+      "command": "commitPro.gitCommands",
+      "title": "Browse Git Commands…",
+      "lesson": "19-komutlar",
+      "step": 1
+    },
+    {
+      "command": "commitPro.commitStaged",
+      "title": "Commit Staged Changes",
+      "lesson": "02-ilk-commit",
+      "step": 4
+    },
+    {
+      "command": "commitPro.chooseSourceControl",
+      "title": "Switch Source Control Provider…",
+      "lesson": "01-baslangic",
+      "step": 2
+    }
+  ],
+  "settings": [
+    [
+      "commitPro.synchronousBranchControl",
+      true
+    ],
+    [
+      "commitPro.directoryMappings",
+      []
+    ],
+    [
+      "commitPro.protectedBranches",
+      [
+        "main",
+        "master",
+        "release/*"
+      ]
+    ],
+    [
+      "commitPro.autoFetchIntervalMinutes",
+      20
+    ],
+    [
+      "commitPro.stagingMode",
+      "changelist"
+    ],
+    [
+      "commitPro.draftStyle",
+      "subject"
+    ],
+    [
+      "commitPro.inlineBlame.enabled",
+      true
+    ],
+    [
+      "commitPro.shelfStorageLocation",
+      "workspace"
+    ],
+    [
+      "commitPro.qualityGates.reformatCode",
+      false
+    ],
+    [
+      "commitPro.qualityGates.optimizeImports",
+      false
+    ],
+    [
+      "commitPro.qualityGates.analyzeCode",
+      true
+    ],
+    [
+      "commitPro.qualityGates.checkTodo",
+      true
+    ],
+    [
+      "commitPro.qualityGates.todoDiffOnly",
+      false
+    ],
+    [
+      "commitPro.qualityGates.checkSecrets",
+      true
+    ]
+  ]
+}

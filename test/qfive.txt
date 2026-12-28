@@ -1,0 +1,15 @@
+all docs: CommitLoom için uygulamalı deneme rehberi
+single docs: CommitLoom için uygulamalı deneme rehberi
+prefix docs: CommitLoom için uygulamalı deneme rehberi
+PASS prefix blocked
+tree docs: CommitLoom için uygulamalı deneme rehberi
+refresh docs: CommitLoom için uygulamalı deneme rehberi
+PASS five preserved
+draft docs: CommitLoom için uygulamalı deneme rehberi
+applied docs: CommitLoom için uygulamalı deneme rehberi
+Update 5 files
+flat docs: CommitLoom için uygulamalı deneme rehberi
+diff docs: CommitLoom için uygulamalı deneme rehberi
+return docs: CommitLoom için uygulamalı deneme rehberi
+PASS return preserved
+PASS

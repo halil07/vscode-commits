@@ -1,0 +1,9 @@
+ready first commit
+done test: yalnız deneme dosyası
+PASS master intact
+remote test: yalnız deneme dosyası
+fetch test: yalnız deneme dosyası
+equal test: yalnız deneme dosyası
+origin/qa/commitloom-remote-test = HEAD = b40e8cdbac1784ae2d646c28bd10f709aa0dac6e
+origin/master → HEAD: QA-remote-test.txt
+PASS

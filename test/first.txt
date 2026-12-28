@@ -1,0 +1,5 @@
+M docs/arama.md
+ D docs/legacy.md
+ M src/search.js
+?? docs/Yapılacaklar.md
+PASS

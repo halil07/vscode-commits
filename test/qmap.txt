@@ -1,0 +1,14 @@
+folder docs: CommitLoom için uygulamalı deneme rehberi
+roots docs: CommitLoom için uygulamalı deneme rehberi
+both-result docs: CommitLoom için uygulamalı deneme rehberi
+PASS two roots
+disabled docs: CommitLoom için uygulamalı deneme rehberi
+active docs: CommitLoom için uygulamalı deneme rehberi
+one-result docs: CommitLoom için uygulamalı deneme rehberi
+qa/ortak qa/tek
+PASS only peer
+removed docs: CommitLoom için uygulamalı deneme rehberi
+PASS removed
+rota → qa/ortak
+peer → qa/tek
+PASS

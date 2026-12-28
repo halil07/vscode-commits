@@ -1,0 +1,9 @@
+PASS CodeLens
+nextConflictBtn 93
+prevConflictBtn 93
+both 204
+resetBaseBtn 93
+ignore 33
+yours 131
+
+PASS

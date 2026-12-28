@@ -1,0 +1,3 @@
+PASS rename
+PASS delete
+PASS

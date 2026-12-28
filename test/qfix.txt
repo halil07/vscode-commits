@@ -1,0 +1,6 @@
+stage docs: arama örneği
+pair fixup! docs: arama örneği
+plan fixup! docs: arama örneği
+one docs: arama örneği
+PASS fixup retained
+PASS

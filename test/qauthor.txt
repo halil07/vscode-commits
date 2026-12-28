@@ -1,0 +1,16 @@
+author docs: CommitLoom için uygulamalı deneme rehberi
+signed fix: arama sorgusu
+Rota Yazar fix: arama sorgusu
+
+Signed-off-by: Rota QA <qa@example.invalid>
+PASS one signed
+filter fix: arama sorgusu
+PASS author filter
+amend fix: arama sorgusu
+combined fix: sorgu ve örnek
+PASS both files
+undone docs: CommitLoom için uygulamalı deneme rehberi
+PASS undo kept files
+back docs: CommitLoom için uygulamalı deneme rehberi
+PASS checkout kept files
+PASS

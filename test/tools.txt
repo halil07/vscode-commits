@@ -1,0 +1,15 @@
+Cancelled with zero sends
+VS Code LM test provider streamed selected changes and applied only on approval
+timeline function
+getRepoState {"repository":"rota","branch":"demo/rota","ahead":0,"behind":0,"stagingMode":"changelist","operation
+Yes
+Cancel
+Group Files into CommitLoom Changelist
+Create/update Changelist Belgeler with 1 file(s)?
+groupChangelist Grouped 1 file(s) into Changelist "Belgeler".
+Yes
+Cancel
+Create CommitLoom Safety Shelf Snapshot
+Save a non-destructive patch backup (Belgeler) to CommitLoom Shelf?
+createSafetyShelf Saved safety shelf "Belgeler" (1 file(s), base 15367c905749).
+PASS

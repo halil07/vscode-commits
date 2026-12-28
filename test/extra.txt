@@ -1,0 +1,12 @@
+PASS bisect
+changed docs: C durağını tanıt
+fixup fixup! qa: B
+squashed docs: C durağını tanıt
+head qa: A
+newbranch qa: A
+cherry qa: B
+revert Revert "qa: B"
+dropped qa: B
+soft qa: A
+PASS Soft reset
+PASS

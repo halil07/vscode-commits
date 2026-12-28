@@ -1,0 +1,13 @@
+PASS SCM staged and unstaged rows
+PASS Composer file count
+PASS Original: docs/Kullanım kılavuzu.md
+PASS Original: docs/legacy.md
+PASS Deleted file opens empty right side
+PASS Original: src/search.js
+PASS All branch graph
+PASS Pickaxe -S
+PASS Reflog
+PASS Stash caption
+PASS Stash untracked content
+PASS File history
+PASS

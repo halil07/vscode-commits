@@ -1,0 +1,14 @@
+PASS first only
+first feat: ilk dosya
+gone Revert "feat: ilk dosya"
+PASS gone
+added feat: ilk dosya
+PASS restored
+prepared Revert "feat: ilk dosya"
+PASS soft staged
+reflog Revert "feat: ilk dosya"
+2da6e4a reset: moving to 2da6e4ac115cbbde724f5e10d7bce6ba3075a74e
+9b5b8b7 cherry-pick: feat: ilk dosya
+2da6e4a revert: Revert "feat: ilk dosya"
+08fa351 commit (initial): feat: ilk dosya
+PASS

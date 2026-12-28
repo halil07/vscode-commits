@@ -1,0 +1,5 @@
+plan qa: C
+new qa: C
+done docs: C durağı
+PASS reworded
+PASS

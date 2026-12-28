@@ -1,0 +1,7 @@
+search docs: CommitLoom için uygulamalı deneme rehberi
+select docs: CommitLoom için uygulamalı deneme rehberi
+args docs: CommitLoom için uygulamalı deneme rehberi
+PASS preview
+PASS exit code 0
+result docs: CommitLoom için uygulamalı deneme rehberi
+PASS

@@ -1,0 +1,13 @@
+fetch docs: B
+conflict docs: B
+both docs: B
+B
+A
+
+staged docs: B
+merged Merge branch 'qa/base' of <ROTA>\origin into qa/base
+B
+A
+PASS both lines
+git log -1 --format=%P → 2c73571dd095e28f0b3801fc6ff0bf3a8a485ba9 21d432989b9ca6b056eec9d324d27e65dccf2c9e
+PASS

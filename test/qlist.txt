@@ -1,0 +1,10 @@
+missing docs: CommitLoom için uygulamalı deneme rehberi
+Notifications
+No commit.template or Changelist comment configured for this repository.
+in-result docs: CommitLoom için uygulamalı deneme rehberi
+template docs: CommitLoom için uygulamalı deneme rehberi
+docs: arama notları
+back-result docs: CommitLoom için uygulamalı deneme rehberi
+deleted docs: CommitLoom için uygulamalı deneme rehberi
+PASS working change retained
+PASS

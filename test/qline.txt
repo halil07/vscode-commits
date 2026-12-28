@@ -1,0 +1,17 @@
+third test: tek satır
+kept test: tek satır
+PASS second retained
+diff test: tek satır
+restored test: tek satır
+PASS rollback clean
+quick test: tek satır
+reverted test: tek satır
+PASS hunk reverted
+example test: tek satır
+Commit Anyway
+Cancel
+Secret Scanner detected 1 potential credential(s) (e.g. AWS Access Key in sahte.txt:1). Commit anyway?
+aws test: tek satır
+cancel test: tek satır
+PASS cancelled
+PASS

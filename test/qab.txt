@@ -1,0 +1,13 @@
+start docs: hat B
+commits docs: hat B
+files docs: hat B
+conflict docs: hat B
+both docs: hat B
+staged docs: hat B
+merged Merge branch 'qa/A' into qa/B
+PASS two lines
+renamed Merge branch 'qa/A' into qa/B
+PASS rename
+gone Merge branch 'qa/A' into qa/B
+PASS merged ancestor kept
+PASS

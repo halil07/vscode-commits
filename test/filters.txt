@@ -1,0 +1,11 @@
+combined 3
+regex 6
+empty 0
+search args
+R  "docs/İlk adımlar.md" -> "docs/Kullanım kılavuzu.md"
+ M docs/arama.md
+ D docs/legacy.md
+MM src/search.js
+A  test/unicode.test.js
+?? docs/Yapılacaklar.md
+PASS

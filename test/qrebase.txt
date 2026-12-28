@@ -1,0 +1,11 @@
+plan qa: C
+squash qa: C
+drop qa: C
+joined qa: A
+qa: A
+
+qa: B
+A.txt
+B.txt
+PASS squash B drop C
+PASS

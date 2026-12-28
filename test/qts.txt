@@ -1,0 +1,21 @@
+before feat: durak
+options feat: durak
+OK
+Pre-commit edits changed src/rota.ts. Diagnostics may be out of date. Review Problems and retry after they update.
+stale feat: durak
+PASS stale blocked
+clean feat: durak
+export function saat() { return 7 + 1; }
+
+PASS formatted imports removed
+retry feat: durak
+committed feat: saat
+type feat: saat
+Commit Anyway
+Cancel
+Code Analysis found 1 error(s) in files being committed (e.g. src/tip.ts:1 — Type 'string' is not assignable to type 'number'.). Commit anyway?
+cancel feat: saat
+preserved feat: saat
+PASS cancel
+result test: tür hatası
+PASS

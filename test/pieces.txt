@@ -1,0 +1,22 @@
+PASS staged suggest
+diff --git a/src/search.js b/src/search.js
+index f4caa62..b76581b 100644
+--- a/src/search.js
++++ b/src/search.js
+@@ -1,5 +1,5 @@
+ function normalize(text) {
+-  return text.trim().toLocaleLowerCase('tr-TR');
++  return text.normalize('NFC').trim().toLocaleLowerCase('tr-TR');
+ }
+ 
+ export function search(places, query) {
+function normalize(text) {
+  return text.normalize('NFC').trim().toLocaleLowerCase('tr-TR');
+}
+
+export function search(places, query) {
+  const term = normalize(query);
+  return places.filter(place => normalize(place.name).includes(term));
+}
+
+PASS

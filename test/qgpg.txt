@@ -1,0 +1,8 @@
+key docs: CommitLoom için uygulamalı deneme rehberi
+error docs: CommitLoom için uygulamalı deneme rehberi
+notice docs: CommitLoom için uygulamalı deneme rehberi
+Notifications
+Commit failed: Git command failed (git commit -m "docs: imza örneği" -S --only -- docs/imza.md): error: gpg failed to sign the data: gpg: keybox '/tmp/commitpro-ui-dj4iUs/keys/pubring.kbx' created gpg: skipped "missing@example.invalid": No secret key [GNUPG:] INV_SGNR 9 missing@example.invalid [GNUPG:] FAILURE sign 17 gpg: signing failed: No secret key fatal: failed to write commit object
+PASS HEAD and selection
+retry docs: CommitLoom için uygulamalı deneme rehberi
+PASS

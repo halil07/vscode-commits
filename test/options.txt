@@ -1,0 +1,14 @@
+6060eddb9ddbf883b7e66988484cc355566680bf	refs/tags/demo-v0.1.0
+1f6460c034de002eb2246740a5fa4a9e4e46f2c9	refs/tags/demo-v0.1.0^{}
+17ba1a0970ae7a2dac9034100e1a7f16a56d0d94	refs/tags/demo-v0.2.0
+beb252c01b559244eddfc8d5ab5b17f585c7e91f	refs/tags/demo-v0.2.0^{}
+cfc0e1b334fe5b25da6c27e21c4fe949d9480391	refs/tags/rota-note
+15367c905749ced0f59a9694f983ea2ee4500ade	refs/tags/rota-note^{}
+6060eddb9ddbf883b7e66988484cc355566680bf	refs/tags/demo-v0.1.0
+1f6460c034de002eb2246740a5fa4a9e4e46f2c9	refs/tags/demo-v0.1.0^{}
+17ba1a0970ae7a2dac9034100e1a7f16a56d0d94	refs/tags/demo-v0.2.0
+beb252c01b559244eddfc8d5ab5b17f585c7e91f	refs/tags/demo-v0.2.0^{}
+15367c905749ced0f59a9694f983ea2ee4500ade	refs/tags/rota-light
+cfc0e1b334fe5b25da6c27e21c4fe949d9480391	refs/tags/rota-note
+15367c905749ced0f59a9694f983ea2ee4500ade	refs/tags/rota-note^{}
+PASS

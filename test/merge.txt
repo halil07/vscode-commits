@@ -1,0 +1,2 @@
+PASS SCM conflict click, accept incoming and stage result
+PASS

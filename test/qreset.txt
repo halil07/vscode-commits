@@ -1,0 +1,10 @@
+Mixed-result docs: CommitLoom için uygulamalı deneme rehberi
+Mixed M docs/arama.md
+PASS Mixed
+Keep-result docs: CommitLoom için uygulamalı deneme rehberi
+Keep M src/search.js
+PASS Keep
+Hard-result docs: CommitLoom için uygulamalı deneme rehberi
+Hard 
+PASS Hard
+PASS
