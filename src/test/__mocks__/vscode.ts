@@ -274,6 +274,7 @@ export const env = {
 };
 
 export const window = {
+	registerFileDecorationProvider: vi.fn(() => ({ dispose: vi.fn() })),
 	setStatusBarMessage: vi.fn(() => ({ dispose: vi.fn() })),
 	activeTextEditor: undefined as {
 		document: {
@@ -368,6 +369,7 @@ export const workspace = {
 	onDidChangeTextDocument: new EventEmitter<unknown>().event,
 	applyEdit: vi.fn(async (_edit: WorkspaceEdit) => true),
 	getConfiguration: vi.fn((section?: string) => ({
+		inspect: (key: string) => ({ workspaceValue: mockConfigStore.get(section + '.' + key) }),
 		get: vi.fn(<T>(key: string, defaultValue?: T): T => {
 			const fullKey = section ? `${section}.${key}` : key;
 			if (mockConfigStore.has(fullKey)) {
@@ -426,7 +428,7 @@ export const scm = {
 		id,
 		label,
 		rootUri,
-		inputBox: { value: '', placeholder: '' },
+		inputBox: { value: '', placeholder: '', enabled: true, visible: true },
 		count: 0,
 		quickDiffProvider: undefined,
 		acceptInputCommand: undefined,

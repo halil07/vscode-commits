@@ -6,6 +6,7 @@ import { RepositoryManager } from './modules/repository/repositoryManager';
 import { WorktreeProvider, WorktreeTreeItem } from './modules/repository/worktreeProvider';
 import { ChangelistStore } from './modules/changelist/changelistStore';
 import { CommitProScmProvider, COMMIT_PRO_ORIG_SCHEME } from './modules/changelist/scmProvider';
+import { chooseSourceControl, offerSourceControl } from './modules/changelist/repositorySourceControl';
 import { PartialChunkService, QuickDiffLineChange } from './modules/changelist/partialChunkService';
 import { QualityGatesService } from './modules/commit/qualityGatesService';
 import { CommitWorkflowService } from './modules/commit/commitWorkflowService';
@@ -141,6 +142,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	const commandsPanel = new GitCommandsPanel(context, gitCli, repoManager, scmProvider, protectedBranchGuard);
 	register('commitPro.gitCommands', () => commandsPanel.open());
+	register('commitPro.chooseSourceControl', chooseSourceControl);
+	register('commitPro.commitStaged', (source?: string | vscode.SourceControl) => {
+		const root = typeof source === 'string' ? source : source?.rootUri?.fsPath;
+		return commitWorkflow.commitInteractive(false, root, true);
+	});
 
 	register('commitPro.refresh', async () => {
 		await repoManager.discoverRepositories();
@@ -227,7 +233,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	);
 	register('commitPro.toggleStagingMode', () => scmProvider.toggleStagingModeInteractive());
 
-	register('commitPro.stageResource', async (...states: vscode.SourceControlResourceState[]) => {
+	const changeStage = async (stage: boolean, states: vscode.SourceControlResourceState[]) => {
 		const uris = states.filter(s => s?.resourceUri).map(s => s.resourceUri);
 		if (uris.length === 0 && vscode.window.activeTextEditor) {
 			uris.push(vscode.window.activeTextEditor.document.uri);
@@ -235,31 +241,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		if (uris.length === 0) {
 			return;
 		}
-		const repo = repoManager.getRepositoryForUri(uris[0]);
-		if (!repo) {
-			return;
+		const paths = new Map<string, Set<string>>();
+		for (const uri of uris) {
+			const repo = repoManager.getRepositoryForUri(uri);
+			if (!repo || uri.scheme !== 'file') { continue; }
+			const root = repo.rootPath;
+			const rel = path.relative(root, uri.fsPath).replace(/\\/g, '/');
+			const files = paths.get(root) ?? new Set<string>();
+			files.add(rel);
+			if (!stage) {
+				const change = scmProvider.getLatestChanges(root).find(c => c.relativePath === rel);
+				if (change?.indexStatus === 'R' && change.originalRelativePath) { files.add(change.originalRelativePath); }
+			}
+			paths.set(root, files);
 		}
-		const relPaths = uris.map(u => path.relative(repo.rootPath, u.fsPath).replace(/\\/g, '/'));
-		await gitCli.stageFiles(repo.rootPath, relPaths);
-		await scmProvider.refreshRepository(repo.rootPath);
-	});
-
-	register('commitPro.unstageResource', async (...states: vscode.SourceControlResourceState[]) => {
-		const uris = states.filter(s => s?.resourceUri).map(s => s.resourceUri);
-		if (uris.length === 0 && vscode.window.activeTextEditor) {
-			uris.push(vscode.window.activeTextEditor.document.uri);
+		for (const [root, files] of paths) {
+			if (stage) { await gitCli.stageFiles(root, [...files]); }
+			else { await gitCli.unstageFiles(root, [...files]); }
+			await scmProvider.refreshRepository(root);
 		}
-		if (uris.length === 0) {
-			return;
-		}
-		const repo = repoManager.getRepositoryForUri(uris[0]);
-		if (!repo) {
-			return;
-		}
-		const relPaths = uris.map(u => path.relative(repo.rootPath, u.fsPath).replace(/\\/g, '/'));
-		await gitCli.unstageFiles(repo.rootPath, relPaths);
-		await scmProvider.refreshRepository(repo.rootPath);
-	});
+	};
+	register('commitPro.stageResource', (...states: vscode.SourceControlResourceState[]) => changeStage(true, states));
+	register('commitPro.unstageResource', (...states: vscode.SourceControlResourceState[]) => changeStage(false, states));
 
 	register('commitPro.rollbackResource', async (...states: vscode.SourceControlResourceState[]) => {
 		const uris = states.filter(s => s?.resourceUri).map(s => s.resourceUri);
@@ -273,8 +276,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		if (!repo) {
 			return;
 		}
+		if (uris.some(uri => repoManager.getRepositoryForUri(uri)?.rootPath !== repo.rootPath)) {
+			void vscode.window.showWarningMessage('Roll back files in one repository at a time.');
+			return;
+		}
+		const fromIndex = !!scmProvider.getSourceControl(repo.rootPath);
 		const confirm = await vscode.window.showWarningMessage(
-			`Rollback local changes in ${uris.length} file(s)?`,
+			fromIndex ? `Discard unstaged edits in ${uris.length} file(s)? Staged changes will be kept.`
+				: `Rollback local changes in ${uris.length} file(s)?`,
 			{ modal: true },
 			'Rollback',
 			'Cancel'
@@ -294,7 +303,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 				tracked.push(rel);
 			}
 		}
-		await gitCli.discardFileChanges(repo.rootPath, tracked, untracked);
+		if (fromIndex) {
+			if (tracked.length) {
+				await gitCli.execGit(repo.rootPath, ['restore', '--worktree', '--', ...tracked],
+					{ env: { GIT_LITERAL_PATHSPECS: '1' } });
+			}
+		} else {
+			await gitCli.discardFileChanges(repo.rootPath, tracked, untracked);
+		}
 		await scmProvider.refreshRepository(repo.rootPath);
 	});
 
@@ -314,6 +330,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	// Commit & Push Commands
 	register('commitPro.focusCommitWindow', async () => {
 		commitToolView.focus();
+		if (repoManager.getActiveRepository()) {
+			void offerSourceControl(context.workspaceState).catch(error => {
+				void vscode.window.showErrorMessage(`Could not switch Source Control: ${error}`);
+			});
+		}
 	});
 	register('commitPro.commit', (repoRoot?: string) => commitWorkflow.commitInteractive(false, repoRoot));
 	register('commitPro.commitAndPush', (repoRoot?: string) => commitWorkflow.commitInteractive(true, repoRoot));
@@ -344,7 +365,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	// Audit, Blame, History, Shelf & Worktree Commands
 	register('commitPro.focusLogWindow', async (branchFilter?: string, pathFilter?: string) => {
-		await gitLogView.focusWithFilter(branchFilter, pathFilter);
+		await gitLogView.focusWithFilter(typeof branchFilter === 'string' ? branchFilter : undefined, pathFilter);
 	});
 	register('commitPro.toggleAnnotateBlame', () => blameController.toggleAnnotateBlame());
 	register('commitPro.showFileHistory', (res?: vscode.SourceControlResourceState | vscode.Uri) => {

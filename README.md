@@ -20,6 +20,20 @@ You need Git on your PATH and VS Code 1.100 or later.
 
 Upgrading from **CommitPro**? The extension ID is still `HalilCeyhan.commit-pro`. Your `commitPro.*` settings, shortcuts and saved changelists carry over.
 
+## Keep Source Control visible with built-in Git off
+
+![CommitLoom listing staged, modified and untracked files in the VS Code sidebar](docs/images/source-control.png)
+
+The first time you open the Commit editor in a trusted workspace without an explicit Git preference, CommitLoom offers to manage Source Control. Dismiss the offer to keep your current setup.
+
+Already using `"git.enabled": false`? Open **Source Control** with **Ctrl+Shift+G**. CommitLoom automatically lists changed, staged, untracked and conflicted files for each detected repository. With built-in Git enabled, its file list stays in place.
+
+To switch, run **CommitLoom: Switch Source Control Provider…** from the Command Palette. Confirm **Use CommitLoom** to turn off built-in Git for this workspace. The same command offers **Use Built-in Git** to switch back. Git itself must remain installed.
+
+- Click **+** to stage or **−** to unstage. A partially staged file appears in both groups. Click **Staged Changes** files to compare HEAD with the index and **Changes** files to compare the index with the working copy.
+- Enter a message in the sidebar and click **✓** or press **Ctrl+Enter** (**⌘Enter** on macOS). This commits only staged changes, even when the separate Commit editor uses changelists.
+- Click a conflict to open the three-pane editor. Use **Refresh** if an external tool changes the repository without a file event.
+
 ## Choose exactly what to commit
 
 | Your changes | Choose | What goes into Git |
@@ -75,7 +89,7 @@ Use Node.js 22 or 24 and pnpm 10. Run `pnpm install --frozen-lockfile` and `pnpm
 | `pnpm run lint` | ESLint checks |
 | `pnpm run test:coverage` | Vitest suites, including real temporary Git repositories |
 | `pnpm run test:e2e` | A separate VS Code profile, local Git remotes and a temporary GPG key for signing tests |
-| `pnpm run screenshots` | Rebuilds the four screenshots in `docs/images` using a disposable Atlas repository |
+| `pnpm run screenshots` | Rebuilds the graph, commit, branch and merge screenshots in `docs/images` using a disposable Atlas repository |
 | `pnpm run package` | An installable VSIX |
 
 Desktop tests require a graphical display and GPG. Set `VSCODE_PATH` to use a specific VS Code executable. The [desktop workflow](.github/workflows/vscode-e2e.yml) includes Linux and macOS setup.

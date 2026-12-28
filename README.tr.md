@@ -14,6 +14,25 @@ VS Code 1.100 veya üzeri ve Git gerekir. [Son sürümün](https://github.com/ha
 
 CommitLoom, daha önce CommitPro adıyla sunulan eklentinin yeni adıdır. Eklenti kimliği ve ayar anahtarları aynı kaldı. Önceki sürüm kuruluysa yeniden yapılandırmanız gerekmez.
 
+## Yerleşik Git kapalıyken değişiklikleri görün
+
+![CommitLoom yan panelinde hazırlanan, değiştirilen ve yeni dosyalar](docs/images/source-control.png)
+
+Güvendiğiniz bir çalışma alanında Git tercihi belirtilmemişse Commit sekmesini ilk açtığınızda CommitLoom bir kez geçiş önerir. Teklifi kapatırsanız ayarlarınız değişmez.
+
+Çalışma alanında `"git.enabled": false` varsa **Ctrl+Shift+G** ile **Source Control** görünümünü açın. CommitLoom her depo için değişiklikleri otomatik gösterir. Yerleşik Git açıksa mevcut listeyi kullanmaya devam edersiniz.
+
+Geçiş için komut paletinden **CommitLoom: Switch Source Control Provider…** komutunu çalıştırın. **Use CommitLoom** seçeneğini onaylarsanız yalnızca çalışma alanındaki Git ayarı değişir. Aynı komutta **Use Built-in Git** seçeneğiyle geri dönebilirsiniz. Bilgisayarda Git kurulu kalmalıdır.
+
+| Grup | İşlem |
+| --- | --- |
+| **Changes** | Dosyaya tıklayarak son stage işleminden sonraki değişiklikleri görün. **+** ile hazırlayın. Geri alma, onayınızla yalnızca hazırlanmamış düzenlemeleri siler. |
+| **Staged Changes** | Commit’e girecek farkı inceleyin. **−** ile dosyayı hazırlık alanından çıkarın. |
+| **Untracked Files** | Yeni dosyayı açın veya **+** ile Git’e ekleyin. |
+| **Merge Changes** | Çakışan dosyayı üç bölmeli düzenleyicide açın. |
+
+Aynı dosyada hem hazırlanmış hem de sonradan yapılmış düzenlemeler varsa dosya iki grupta görünür. Yan panelde mesajınızı yazıp **✓** veya **Ctrl+Enter** ile yalnızca hazırlanmış değişiklikleri commit edin. Ayrı Commit sekmesinin Changelist modunda olması bu davranışı değiştirmez.
+
 ## İlk kullanım
 
 1. **Alt+0** ile editör alanında **Commit** sekmesini açın. Başlıkta doğru depo ve dalın göründüğünü kontrol edin.

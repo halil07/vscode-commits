@@ -330,11 +330,11 @@ export class PartialChunkService {
 		}
 		const doc = await vscode.workspace.openTextDocument(targetUri);
 		const relPath = path.relative(repo.rootPath, targetUri.fsPath).replace(/\\/g, '/');
-		const headContent = await this.gitCli.showFileAtRevision(repo.rootPath, `HEAD:${relPath}`);
-		if (!headContent) {
+		const baseline = await this.gitCli.showFileAtRevision(repo.rootPath, `:0:${relPath}`);
+		if (!baseline) {
 			return;
 		}
-		const headLines = headContent.split(/\r?\n/);
+		const headLines = baseline.split(/\r?\n/);
 		const origStart = Math.max(0, change.originalStartLineNumber - 1);
 		const origEnd = change.originalEndLineNumber > 0 ? change.originalEndLineNumber : origStart;
 		const replacement = change.originalEndLineNumber === 0 ? '' : headLines.slice(origStart, origEnd).join('\n');

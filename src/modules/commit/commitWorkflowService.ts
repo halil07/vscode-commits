@@ -31,7 +31,8 @@ export class CommitWorkflowService {
 	public async executeCommit(
 		repoRoot: string,
 		options: CommitOptions,
-		selectedFiles?: string[]
+		selectedFiles?: string[],
+		stagedOnly = false
 	): Promise<boolean> {
 		if (!options.message.trim()) {
 			vscode.window.showWarningMessage('Please enter a commit message before committing.');
@@ -45,7 +46,7 @@ export class CommitWorkflowService {
 			}
 		}
 
-		const indexMode = this.scmProvider.getStagingMode() === 'index';
+		const indexMode = stagedOnly || this.scmProvider.getStagingMode() === 'index';
 		const changes = this.scmProvider.getLatestChanges(repoRoot);
 		const staged = changes.filter(c => c.isStaged).map(c => c.relativePath);
 		if (indexMode && selectedFiles && (selectedFiles.length !== staged.length ||
@@ -112,7 +113,7 @@ export class CommitWorkflowService {
 		}
 	}
 
-	public async commitInteractive(pushAfterCommit = false, explicitRepoRoot?: string): Promise<void> {
+	public async commitInteractive(pushAfterCommit = false, explicitRepoRoot?: string, stagedOnly = false): Promise<void> {
 		const repo = explicitRepoRoot
 			? this.repoManager.getRepositories().find(r => r.rootPath === explicitRepoRoot)
 			: this.repoManager.getActiveRepository();
@@ -120,7 +121,13 @@ export class CommitWorkflowService {
 			return;
 		}
 
-		let message = this.scmProvider.getInputBoxValue(repo.rootPath).trim();
+		const source = stagedOnly ? this.scmProvider.getSourceControl(repo.rootPath) : undefined;
+		if (stagedOnly && !source) { return; }
+		let message = (source?.inputBox.value ?? this.scmProvider.getInputBoxValue(repo.rootPath)).trim();
+		if (source && !message) {
+			void vscode.window.showWarningMessage('Enter a commit message in Source Control.');
+			return;
+		}
 		if (!message) {
 			const lastMsg = await this.gitCli.getLastCommitMessage(repo.rootPath);
 			const input = await vscode.window.showInputBox({
@@ -149,7 +156,24 @@ export class CommitWorkflowService {
 			pushAfterCommit
 		};
 
-		await this.executeCommit(repo.rootPath, options);
+		if (source) {
+			const changes = this.scmProvider.getLatestChanges(repo.rootPath);
+			if (changes.some(change => change.isConflicted) || !changes.some(change => change.isStaged)) {
+				void vscode.window.showWarningMessage('Resolve conflicts and stage files with + before committing.');
+				return;
+			}
+			if (!source.inputBox.enabled) { return; }
+			source.inputBox.enabled = false;
+			try {
+				if (await this.executeCommit(repo.rootPath, options, undefined, true)) {
+					source.inputBox.value = '';
+				}
+			} finally {
+				source.inputBox.enabled = true;
+			}
+		} else {
+			await this.executeCommit(repo.rootPath, options);
+		}
 	}
 
 	public async undoLastCommitInteractive(): Promise<void> {

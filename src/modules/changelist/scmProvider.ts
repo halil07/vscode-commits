@@ -4,6 +4,7 @@ import { GitCliService } from '../../core/gitCliService';
 import { GitFileChange, StagingMode } from '../../core/types';
 import { RepositoryManager } from '../repository/repositoryManager';
 import { ChangelistStore } from './changelistStore';
+import { RepositorySourceControl } from './repositorySourceControl';
 
 export const COMMIT_PRO_ORIG_SCHEME = 'commitpro-orig';
 
@@ -11,12 +12,13 @@ interface RepoScmContext {
 	readonly watcher: vscode.FileSystemWatcher;
 	latestChanges: GitFileChange[];
 	inputBoxValue: string;
+	control?: RepositorySourceControl;
+	refreshId: number;
 }
 
 /**
  * Repository Status Watcher & Original Revision Content Provider.
- * Keeps the left Source Control panel clean (using standard built-in VS Code Git)
- * while watching `.git` and working tree changes to keep the bottom `Commits` panel updated.
+ * Shares one status snapshot between the commit editor and the optional SCM sidebar.
  */
 export class CommitProScmProvider implements vscode.TextDocumentContentProvider, vscode.QuickDiffProvider, vscode.Disposable {
 	private readonly scmByRepo = new Map<string, RepoScmContext>();
@@ -27,18 +29,21 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 	public readonly onDidUpdateStatus = this._onDidUpdateStatus.event;
 
 	private readonly refreshTimers = new Map<string, NodeJS.Timeout>();
+	private readonly subscriptions: vscode.Disposable[] = [];
 
 	constructor(
 		private readonly gitCli: GitCliService,
 		private readonly repoManager: RepositoryManager,
 		private readonly changelistStore: ChangelistStore
 	) {
-		this.repoManager.onDidChangeRepositories(() => {
-			void this.syncAllRepositories();
-		});
-		this.changelistStore.onDidChangeChangelists(repoRoot => {
-			void this.refreshRepository(repoRoot);
-		});
+		this.subscriptions.push(
+			this.repoManager.onDidChangeRepositories(() => void this.syncAllRepositories()),
+			this.changelistStore.onDidChangeChangelists(root => void this.refreshRepository(root)),
+			vscode.workspace.onDidChangeConfiguration(e => {
+				if (e.affectsConfiguration('git.enabled')) { void this.syncAllRepositories(); }
+			}),
+			vscode.workspace.onDidChangeWorkspaceFolders(() => void this.repoManager.discoverRepositories())
+		);
 	}
 
 	public getStagingMode(): StagingMode {
@@ -66,6 +71,10 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 		return this.scmByRepo.get(repoRoot)?.inputBoxValue ?? '';
 	}
 
+	public getSourceControl(root: string): vscode.SourceControl | undefined {
+		return this.scmByRepo.get(root)?.control?.source;
+	}
+
 	public setInputBoxValue(repoRoot: string, message: string): void {
 		const ctx = this.scmByRepo.get(repoRoot);
 		if (ctx) {
@@ -74,7 +83,8 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 	}
 
 	public async syncAllRepositories(): Promise<void> {
-		const currentRoots = new Set(this.repoManager.getRepositories().map(r => r.rootPath));
+		const repos = this.repoManager.getRepositories();
+		const currentRoots = new Set(repos.map(r => r.rootPath));
 
 		for (const [rootPath, ctx] of this.scmByRepo.entries()) {
 			if (!currentRoots.has(rootPath)) {
@@ -85,7 +95,7 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 			}
 		}
 
-		for (const repo of this.repoManager.getRepositories()) {
+		for (const repo of repos) {
 			if (!this.scmByRepo.has(repo.rootPath)) {
 				const watcher = vscode.workspace.createFileSystemWatcher(
 					new vscode.RelativePattern(repo.rootUri, '**/*')
@@ -107,13 +117,23 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 
 				this.scmByRepo.set(repo.rootPath, {
 					watcher,
+					refreshId: 0,
 					latestChanges: [],
 					inputBoxValue: ''
 				});
 			}
 
-			await this.refreshRepository(repo.rootPath);
+			const ctx = this.scmByRepo.get(repo.rootPath)!;
+			const enabled = !vscode.workspace.getConfiguration('git', repo.rootUri).get('enabled', true);
+			if (enabled && !ctx.control) {
+				ctx.control = new RepositorySourceControl(repo.rootUri, this.createRevisionUri.bind(this));
+				ctx.control.update(ctx.latestChanges);
+			} else if (!enabled && ctx.control) {
+				ctx.control.dispose();
+				ctx.control = undefined;
+			}
 		}
+		await Promise.all(repos.map(repo => this.refreshRepository(repo.rootPath)));
 	}
 
 	private scheduleDebouncedRefresh(repoRoot: string): void {
@@ -130,9 +150,13 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 			return;
 		}
 
+		const request = ++ctx.refreshId;
 		try {
 			const status = await this.gitCli.getRepositoryStatus(repoRoot);
+			if (this.scmByRepo.get(repoRoot) !== ctx || request !== ctx.refreshId) { return; }
+			const previous = ctx.latestChanges;
 			ctx.latestChanges = status.changes;
+			ctx.control?.update(status.changes);
 
 			const repoObj = this.repoManager.getRepositories().find(r => r.rootPath === repoRoot);
 			if (repoObj) {
@@ -145,8 +169,11 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 
 			await this.changelistStore.reconcileChanges(repoRoot, status.changes);
 
-			for (const change of status.changes) {
+			const affected = new Map([...previous, ...status.changes].map(c => [c.relativePath, c]));
+			for (const change of affected.values()) {
 				this._onDidChangeOriginalContent.fire(this.provideOriginalResource(change.uri));
+				this._onDidChangeOriginalContent.fire(this.createRevisionUri(repoRoot, change.relativePath, ':0'));
+				this._onDidChangeOriginalContent.fire(this.createRevisionUri(repoRoot, change.originalRelativePath ?? change.relativePath, 'HEAD'));
 			}
 
 			this._onDidUpdateStatus.fire(repoRoot);
@@ -215,6 +242,7 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 				return await this.gitCli.formatCommitPatch(parsed.repoRoot, parsed.revision);
 			}
 			if (parsed.repoRoot && parsed.relativePath && parsed.revision) {
+				if (parsed.revision === 'EMPTY') { return ''; }
 				return await this.gitCli.showFileAtRevision(
 					parsed.repoRoot,
 					`${parsed.revision}:${parsed.relativePath}`
@@ -251,10 +279,12 @@ export class CommitProScmProvider implements vscode.TextDocumentContentProvider,
 	}
 
 	private disposeRepoContext(ctx: RepoScmContext): void {
+		ctx.control?.dispose();
 		ctx.watcher.dispose();
 	}
 
 	public dispose(): void {
+		for (const sub of this.subscriptions) { sub.dispose(); }
 		for (const timer of this.refreshTimers.values()) {
 			clearTimeout(timer);
 		}

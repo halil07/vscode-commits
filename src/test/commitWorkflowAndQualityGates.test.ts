@@ -72,6 +72,38 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 		vi.spyOn(repoManager, 'getActiveRepository').mockReturnValue(repoManager.getRepositories()[0]);
 	});
 
+	it('uses only the index from Source Control and retains the message if the commit fails', async () => {
+		const source = vscode.scm.createSourceControl('commitPro', 'CommitLoom', vscode.Uri.file('/repo'));
+		const commit = vi.spyOn(gitCli, 'commit').mockResolvedValue('done');
+		vi.spyOn(scmProvider, 'getStagingMode').mockReturnValue('changelist');
+		vi.spyOn(scmProvider, 'getSourceControl').mockReturnValue(source);
+		const submit = () => commitWorkflow.commitInteractive(false, '/repo', true);
+		await submit();
+		source.inputBox.value = 'fix: stage just this change';
+		await submit();
+		expect(commit).not.toHaveBeenCalled();
+		const staged = [{
+			repoRoot: '/repo', uri: vscode.Uri.file('/repo/src/index.ts'), relativePath: 'src/index.ts',
+			isStaged: true, isConflicted: false, isUntracked: false, isModifiedInWorkTree: true,
+			indexStatus: 'M' as const, workTreeStatus: 'M' as const
+		}];
+		vi.spyOn(scmProvider, 'getLatestChanges').mockReturnValue(staged);
+		vi.spyOn(gitCli, 'getRepositoryStatus').mockResolvedValue({
+			branch: 'feature/test', ahead: 0, behind: 0, isDetached: false, changes: staged
+		});
+		vi.spyOn(qualityGates, 'runPreCommitQualityGates').mockResolvedValue({
+			proceed: true, summary: { passed: true, warnings: [], errors: [], todoItems: [] }
+		});
+		commit.mockRejectedValueOnce(new Error('hook rejected'));
+		await submit();
+		expect(source.inputBox.value).toBe('fix: stage just this change');
+		expect(source.inputBox.enabled).toBe(true);
+		await submit();
+		expect(commit).toHaveBeenCalledWith('/repo', expect.objectContaining({ message: 'fix: stage just this change' }));
+		expect(source.inputBox.value).toBe('');
+		expect(qualityGates.runPreCommitQualityGates).toHaveBeenCalledWith('/repo', ['src/index.ts'], expect.anything(), true);
+	});
+
 	it('runs Pre-Commit Quality Gates: proceed & cancel paths for diagnostics and TODOs', async () => {
 		const getDiagnosticsMock = vi.mocked(
 			vscode.languages.getDiagnostics as unknown as (uri: vscode.Uri) => vscode.Diagnostic[]

@@ -242,14 +242,15 @@ export class GitCliService implements vscode.Disposable {
 		if (relativePaths.length === 0) {
 			return;
 		}
-		await this.execGit(repoRoot, ['add', '--', ...relativePaths]);
+		await this.execGit(repoRoot, ['add', '--', ...relativePaths], { env: { GIT_LITERAL_PATHSPECS: '1' } });
 	}
 
 	public async unstageFiles(repoRoot: string, relativePaths: string[]): Promise<void> {
 		if (relativePaths.length === 0) {
 			return;
 		}
-		await this.execGit(repoRoot, ['restore', '--staged', '--', ...relativePaths], { allowNonZeroExit: true });
+		// Path-limited reset also works before the first commit.
+		await this.execGit(repoRoot, ['reset', '--', ...relativePaths], { env: { GIT_LITERAL_PATHSPECS: '1' } });
 	}
 
 	public async discardFileChanges(repoRoot: string, relativePaths: string[], untrackedPaths: string[]): Promise<void> {

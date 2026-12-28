@@ -5,6 +5,9 @@ import { CommitProScmProvider } from '../modules/changelist/scmProvider';
 import { PartialChunkService } from '../modules/changelist/partialChunkService';
 import { GitCliService } from '../core/gitCliService';
 import { RepositoryManager } from '../modules/repository/repositoryManager';
+import { chooseSourceControl, offerSourceControl, RepositorySourceControl } from '../modules/changelist/repositorySourceControl';
+import { GitFileChange } from '../core/types';
+import { mockConfigStore } from './__mocks__/vscode';
 
 describe('ChangelistStore, CommitProScmProvider & PartialChunkService', () => {
 	let gitCli: GitCliService;
@@ -208,6 +211,103 @@ describe('ChangelistStore, CommitProScmProvider & PartialChunkService', () => {
 			resourceUri: vscode.Uri.file('/repo/src/index.ts')
 		});
 		expect(changelistStore.getActiveChangelist('/repo').name).toBe('Hotfix-List');
+	});
+
+	it('offers once for an undecided workspace and writes only after an explicit opt-in', async () => {
+		const data = new Map<string, unknown>();
+		const state: vscode.Memento = {
+			keys: () => [...data.keys()],
+			get: <T>(key: string, fallback?: T) => (data.get(key) ?? fallback) as T,
+			update: async (key: string, value: unknown) => { data.set(key, value); }
+		};
+		const prompt = vi.mocked(vscode.window.showInformationMessage);
+		prompt.mockClear();
+		try {
+			mockConfigStore.set('git.enabled', true);
+			await offerSourceControl(state);
+			expect(prompt).not.toHaveBeenCalled();
+			mockConfigStore.delete('git.enabled');
+			prompt.mockResolvedValueOnce(undefined);
+			await offerSourceControl(state);
+			await offerSourceControl(state);
+			expect(prompt).toHaveBeenCalledOnce();
+			expect(mockConfigStore.has('git.enabled')).toBe(false);
+			data.clear();
+			prompt.mockResolvedValueOnce('Use CommitLoom' as unknown as vscode.MessageItem);
+			await offerSourceControl(state);
+			expect(mockConfigStore.get('git.enabled')).toBe(false);
+		} finally {
+			mockConfigStore.delete('git.enabled');
+		}
+	});
+
+	it('offers the workspace switch, respects cancellation and avoids duplicate SCM providers', async () => {
+		const create = vi.mocked(vscode.scm.createSourceControl);
+		create.mockClear();
+		vi.spyOn(gitCli, 'getRepositoryStatus').mockResolvedValue({
+			branch: 'main', ahead: 0, behind: 0, isDetached: false, changes: []
+		});
+		try {
+			vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce(undefined);
+			await chooseSourceControl();
+			expect(mockConfigStore.has('git.enabled')).toBe(false);
+			await scmProvider.syncAllRepositories();
+			expect(create).not.toHaveBeenCalled();
+			vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Use CommitLoom' as unknown as vscode.MessageItem);
+			await chooseSourceControl();
+			expect(mockConfigStore.get('git.enabled')).toBe(false);
+			await scmProvider.syncAllRepositories();
+			await scmProvider.syncAllRepositories();
+			expect(create).toHaveBeenCalledTimes(1);
+			const source = scmProvider.getSourceControl('/repo')!;
+			expect(source.acceptInputCommand?.arguments).toEqual(['/repo']);
+			vi.mocked(vscode.window.showInformationMessage).mockResolvedValueOnce('Use Built-in Git' as unknown as vscode.MessageItem);
+			await chooseSourceControl();
+			await scmProvider.syncAllRepositories();
+			expect(source.dispose).toHaveBeenCalledOnce();
+			expect(scmProvider.getSourceControl('/repo')).toBeUndefined();
+		} finally {
+			mockConfigStore.delete('git.enabled');
+			scmProvider.dispose();
+		}
+	});
+
+	it('shows both sides of a partial stage, rename, deletion, conflict and untracked files', async () => {
+		const control = new RepositorySourceControl(vscode.Uri.file('/repo'), scmProvider.createRevisionUri.bind(scmProvider));
+		const file = (name: string, overrides: Partial<GitFileChange>): GitFileChange => ({
+			repoRoot: '/repo', uri: vscode.Uri.file('/repo/' + name), relativePath: name,
+			indexStatus: '.', workTreeStatus: 'M', isStaged: false, isModifiedInWorkTree: true,
+			isUntracked: false, isConflicted: false, ...overrides
+		});
+		const files = [
+			file('both', { isStaged: true, indexStatus: 'M' }),
+			file('new', { isUntracked: true, workTreeStatus: '?' }),
+			file('moved', { isStaged: true, indexStatus: 'R', originalRelativePath: 'old', isModifiedInWorkTree: false }),
+			file('deleted', { workTreeStatus: 'D' }),
+			file('conflict', { isConflicted: true, workTreeStatus: 'U' }),
+			file('added', { isStaged: true, indexStatus: 'A', isModifiedInWorkTree: false })
+		];
+		control.update(files);
+		expect(control.source.count).toBe(6);
+		const groups = vi.mocked(control.source.createResourceGroup).mock.results.map(r => r.value as vscode.SourceControlResourceGroup);
+		const [merge, index, working, untracked] = groups.map(g => g.resourceStates);
+		expect(merge[0].command?.command).toBe('commitPro.openThreeWayMerge');
+		expect(untracked[0].command?.command).toBe('vscode.open');
+		expect(index[0].command?.arguments?.[1]).toEqual(working[0].command?.arguments?.[0]);
+		expect(JSON.parse(index[1].command?.arguments?.[0].query).relativePath).toBe('old');
+		expect(await scmProvider.provideTextDocumentContent(working[1].command?.arguments?.[1])).toBe('');
+		const original = control.source.quickDiffProvider!.provideOriginalResource!;
+		const token = {} as vscode.CancellationToken;
+		expect(original(files[0].uri, token)).toEqual(index[0].command?.arguments?.[1]);
+		expect(original(vscode.Uri.file('/outside/file'), token)).toBeUndefined();
+		expect(control.provideFileDecoration(files[4].uri)?.badge).toBe('!');
+		expect(control.provideFileDecoration(files[1].uri)?.badge).toBe('U');
+		control.update([files[1]]);
+		expect(control.source.inputBox.placeholder).toContain('Stage files');
+		control.update([]);
+		expect(control.provideFileDecoration(files[1].uri)).toBeUndefined();
+		expect(groups.every(g => g.hideWhenEmpty && !g.resourceStates.length)).toBe(true);
+		control.dispose();
 	});
 
 	it('debounces independent repositories without dropping concurrent edits', async () => {

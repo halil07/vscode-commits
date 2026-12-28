@@ -2,7 +2,7 @@
   "name": "commit-pro",
   "displayName": "CommitLoom — Git Graph & Changelists",
   "description": "Split changes into focused commits, trace code through a Git graph, and resolve merge conflicts in three panes. Includes inline blame, reflog and optional AI drafts.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "icon": "resources/commitloom.png",
   "galleryBanner": {
     "color": "#10182B",
@@ -17,8 +17,16 @@
     "url": "https://github.com/halil07/vscode-commits/issues"
   },
   "keywords": [
-    "git", "git graph", "changelists", "git history", "merge conflicts",
-    "git blame", "staging", "rebase", "worktree", "commit message"
+    "git",
+    "git graph",
+    "changelists",
+    "git history",
+    "merge conflicts",
+    "git blame",
+    "staging",
+    "rebase",
+    "worktree",
+    "commit message"
   ],
   "publisher": "HalilCeyhan",
   "license": "MIT",
@@ -179,6 +187,15 @@
             "media": {
               "image": "docs/images/merge.png",
               "altText": "A search ranking conflict and its editable result"
+            }
+          },
+          {
+            "id": "commitPro.step.sourceControl",
+            "title": "Choose who shows changed files",
+            "description": "Keep built-in Git or let CommitLoom show staged, modified, untracked and conflicted files in Source Control. The switch only changes this workspace after confirmation.\n[Choose Source Control provider](command:commitPro.chooseSourceControl)",
+            "media": {
+              "image": "docs/images/source-control.png",
+              "altText": "CommitLoom showing staged, working and untracked files in Source Control."
             }
           }
         ]
@@ -520,6 +537,18 @@
         "title": "Browse Git Commands…",
         "category": "CommitLoom",
         "icon": "$(terminal)"
+      },
+      {
+        "command": "commitPro.commitStaged",
+        "title": "Commit Staged Changes",
+        "category": "CommitLoom",
+        "icon": "$(check)"
+      },
+      {
+        "command": "commitPro.chooseSourceControl",
+        "title": "Switch Source Control Provider…",
+        "category": "CommitLoom",
+        "icon": "$(arrow-swap)"
       }
     ],
     "menus": {
@@ -635,45 +664,66 @@
       "scm/resourceState/context": [
         {
           "command": "commitPro.moveToChangelist",
-          "when": "scmProvider == commitPro",
+          "when": "scmProvider == commitPro && (scmResourceGroup == working || scmResourceGroup == index)",
           "group": "1_changelist@1"
         },
         {
           "command": "commitPro.shelveChanges",
-          "when": "scmProvider == commitPro",
+          "when": "scmProvider == commitPro && (scmResourceGroup == working || scmResourceGroup == index)",
           "group": "1_changelist@2"
         },
         {
           "command": "commitPro.stageResource",
-          "when": "scmProvider == commitPro",
+          "when": "scmProvider == commitPro && (scmResourceGroup == working || scmResourceGroup == untracked)",
           "group": "inline@1"
         },
         {
           "command": "commitPro.unstageResource",
-          "when": "scmProvider == commitPro",
+          "when": "scmProvider == commitPro && scmResourceGroup == index",
           "group": "inline@2"
         },
         {
           "command": "commitPro.rollbackResource",
-          "when": "scmProvider == commitPro",
+          "when": "scmProvider == commitPro && scmResourceGroup == working",
           "group": "inline@3"
         },
         {
           "command": "commitPro.addToGitignore",
-          "when": "scmProvider == commitPro",
+          "when": "scmProvider == commitPro && scmResourceGroup == untracked",
           "group": "2_ignore@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "commitPro.commitStaged",
+          "when": "!config.git.enabled && commitPro.hasRepository"
         }
       ],
       "scm/title": [
         {
+          "command": "commitPro.commitStaged",
+          "when": "scmProvider == commitPro",
+          "group": "navigation@0"
+        },
+        {
           "command": "commitPro.focusLogWindow",
-          "when": "scmProvider == git",
+          "when": "scmProvider == git || scmProvider == commitPro",
           "group": "navigation@1"
         },
         {
           "command": "commitPro.focusCommitWindow",
-          "when": "scmProvider == git",
+          "when": "scmProvider == git || scmProvider == commitPro",
           "group": "navigation@2"
+        },
+        {
+          "command": "commitPro.refresh",
+          "when": "scmProvider == commitPro",
+          "group": "navigation@3"
+        },
+        {
+          "command": "commitPro.chooseSourceControl",
+          "when": "scmProvider == git || scmProvider == commitPro",
+          "group": "9_commitLoom"
         }
       ]
     },
