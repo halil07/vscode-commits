@@ -356,6 +356,6 @@ describe('BranchWidgetService, ThreeWayMergePanel & InteractiveRebasePanel', () 
 		vi.mocked(vscode.window.showErrorMessage).mockClear();
 		panel2.webview._fireMessage({ type: 'startRebase', entries: [{ hash: 'c111111', shortHash: 'c111111', author: 'Alice', dateIso: '2026-10-19', subject: 'First commit', action: 'edit' }] });
 		await new Promise((r) => setTimeout(r, 20));
-		expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Interactive Rebase failed: QA conflict');
+		expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('paused. Resolve the issue before continuing: QA conflict'));
 	});
 });

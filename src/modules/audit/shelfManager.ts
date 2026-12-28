@@ -300,8 +300,14 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 		return picked?.label;
 	}
 
+	private stashRepository(item?: ShelfOrStashTreeItem) {
+		const root = item?.stashEntry?.repoRoot;
+		return root ? this.repoManager.getRepositories().find(repo => repo.rootPath === root)
+			: this.repoManager.getActiveRepository();
+	}
+
 	public async unstashChangesInteractive(item?: ShelfOrStashTreeItem): Promise<void> {
-		const repo = this.repoManager.getActiveRepository();
+		const repo = this.stashRepository(item);
 		if (!repo) {
 			return;
 		}
@@ -309,14 +315,21 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 		if (!stashRef) {
 			return;
 		}
-		await this.gitCli.popStash(repo.rootPath, stashRef);
-		await this.scmProvider.refreshRepository(repo.rootPath);
-		this.refresh();
+		try {
+			await this.gitCli.popStash(repo.rootPath, stashRef);
+		} catch (err) {
+			void vscode.window.showErrorMessage('Could not restore stash and index. Check Git status before retrying. ' +
+				(err instanceof Error ? err.message : String(err)));
+			return;
+		} finally {
+			await this.scmProvider.refreshRepository(repo.rootPath);
+			this.refresh();
+		}
 		vscode.window.showInformationMessage(`Popped ${stashRef}.`);
 	}
 
 	public async applyStashInteractive(item?: ShelfOrStashTreeItem): Promise<void> {
-		const repo = this.repoManager.getActiveRepository();
+		const repo = this.stashRepository(item);
 		if (!repo) {
 			return;
 		}
@@ -335,7 +348,7 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 	}
 
 	public async dropStashInteractive(item?: ShelfOrStashTreeItem): Promise<void> {
-		const repo = this.repoManager.getActiveRepository();
+		const repo = this.stashRepository(item);
 		if (!repo) {
 			return;
 		}
@@ -357,7 +370,7 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 	}
 
 	public async branchFromStashInteractive(item?: ShelfOrStashTreeItem): Promise<void> {
-		const repo = this.repoManager.getActiveRepository();
+		const repo = this.stashRepository(item);
 		if (!repo) {
 			return;
 		}
@@ -384,7 +397,7 @@ export class ShelfManager implements vscode.TreeDataProvider<ShelfOrStashTreeIte
 			await vscode.window.showTextDocument(doc, { preview: true });
 			return;
 		}
-		const repo = this.repoManager.getActiveRepository();
+		const repo = this.stashRepository(item);
 		if (!repo) {
 			return;
 		}

@@ -7,6 +7,8 @@ import { RepositoryManager } from '../repository/repositoryManager';
 import { ProtectedBranchGuard } from '../audit/protectedBranchGuard';
 import { QualityGatesService } from './qualityGatesService';
 
+export const emptyCommitPrefix = /^(feat|fix|refactor|docs|test|chore)(\([^()\r\n]*\))?!?:[ \t]*(?:\r?\n|$)/i;
+
 /**
  * Commit & Commit-and-Push Pipeline Service.
  * Orchestrates Changelist-scoped commits, Pre-Commit Quality Gates, Amend, Sign-off,
@@ -34,7 +36,7 @@ export class CommitWorkflowService {
 		selectedFiles?: string[],
 		stagedOnly = false
 	): Promise<boolean> {
-		if (!options.message.trim()) {
+		if (!options.message.trim() || emptyCommitPrefix.test(options.message.trim())) {
 			vscode.window.showWarningMessage('Please enter a commit message before committing.');
 			return false;
 		}

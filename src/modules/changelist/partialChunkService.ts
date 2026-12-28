@@ -84,8 +84,19 @@ export function buildPartialStagePatch(
 	endLine: number,
 	oldHasFinalNewline = true,
 	newHasFinalNewline = true,
+	indexCRLF = false,
 ): string | undefined {
+	// split() returns a trailing sentinel, not a second blank line in a Git patch.
+	if (oldLines.at(-1) === '') { oldLines = oldLines.slice(0, -1); }
+	if (newLines.at(-1) === '') { newLines = newLines.slice(0, -1); }
 	const blocks = computeDiffBlocks(oldLines, newLines);
+	const lastBlock = blocks.at(-1);
+	if (oldHasFinalNewline !== newHasFinalNewline && oldLines.length && newLines.length &&
+		oldLines.at(-1) === newLines.at(-1) && (!lastBlock ||
+			(lastBlock.oldEnd < oldLines.length && lastBlock.newEnd < newLines.length))) {
+		blocks.push({ oldStart: oldLines.length - 1, oldEnd: oldLines.length,
+			newStart: newLines.length - 1, newEnd: newLines.length });
+	}
 	const selStart = startLine;
 	const selEnd = endLine + 1; // exclusive
 	const hunks: string[] = [];
@@ -120,14 +131,22 @@ export function buildPartialStagePatch(
 			} else if (oldLen === 0) {
 				sliceNewStart = clampedNewStart;
 				sliceNewEnd = clampedNewEnd;
+			} else {
+				// There is no one-to-one mapping. Never stage the unselected remainder.
+				throw new Error('Select the entire replacement to avoid staging other lines.');
 			}
 		}
 
-		const anchorUnterminated = !oldHasFinalNewline && (oldLines.length > 1 || oldLines[0] !== '') && sliceOldStart === oldLines.length && sliceOldEnd === oldLines.length;
+		// Git owns the separator on the preceding line. Include it when adding
+		// after an unterminated line or removing the last line and its separator.
+		const anchorUnterminated = sliceOldStart > 0 && (
+			(!oldHasFinalNewline && sliceOldStart === oldLines.length) ||
+			(isPureDeletion && !newHasFinalNewline && sliceNewStart === newLines.length)
+		);
 		if (anchorUnterminated) { sliceOldStart--; }
 		const oldSlice = oldLines.slice(sliceOldStart, sliceOldEnd);
 		const newSlice = newLines.slice(sliceNewStart, sliceNewEnd);
-		if (anchorUnterminated) { newSlice.unshift(oldLines[oldLines.length - 1]); }
+		if (anchorUnterminated) { newSlice.unshift(oldLines[sliceOldStart]); }
 		const oldCount = oldSlice.length;
 		const newCount = newSlice.length;
 		if (oldCount === 0 && newCount === 0) {
@@ -139,10 +158,14 @@ export function buildPartialStagePatch(
 			? sliceOldStart + cumulativeDelta
 			: sliceOldStart + cumulativeDelta + 1;
 
+		const patchLines = (prefix: string, lines: string[], unterminated: boolean) =>
+			lines.flatMap((line, i) => unterminated && i === lines.length - 1
+				? [prefix + line, '\\ No newline at end of file']
+				: [prefix + line + (indexCRLF ? '\r' : '')]);
 		hunks.push(
 			`@@ -${oldStart1},${oldCount} +${newStart1},${newCount} @@`,
-			...oldSlice.flatMap((line, i) => !oldHasFinalNewline && sliceOldEnd === oldLines.length && i === oldSlice.length - 1 ? ['-' + line, '\\ No newline at end of file'] : ['-' + line]),
-			...newSlice.flatMap((line, i) => !newHasFinalNewline && sliceOldEnd === oldLines.length && sliceNewEnd === newLines.length && i === newSlice.length - 1 ? ['+' + line, '\\ No newline at end of file'] : ['+' + line]),
+			...patchLines('-', oldSlice, !oldHasFinalNewline && sliceOldEnd === oldLines.length),
+			...patchLines('+', newSlice, !newHasFinalNewline && sliceOldEnd === oldLines.length && sliceNewEnd === newLines.length),
 		);
 		cumulativeDelta += newCount - oldCount;
 	}
@@ -252,23 +275,27 @@ export class PartialChunkService {
 
 		const relPath = path.relative(repo.rootPath, doc.uri.fsPath).replace(/\\/g, '/');
 		const indexContent = await this.gitCli.showFileAtRevision(repo.rootPath, `:0:${relPath}`);
-		const indexLines = indexContent.split(/\r?\n/);
-		const workingLines = doc.getText().split(/\r?\n/);
 
 		const startLine = editor.selection.start.line;
 		const end = editor.selection.end;
 		const endLine = end.line > startLine && end.character === 0 ? end.line - 1 : end.line;
 
-		const patch = buildPartialStagePatch(relPath, indexLines, workingLines, startLine, endLine, indexContent.endsWith('\n'), doc.getText().endsWith('\n'));
-		if (!patch) {
-			vscode.window.showInformationMessage('Selected lines have no unstaged differences.');
-			return;
-		}
+		await this.stageRange(repo.rootPath, relPath, indexContent, doc.getText(), startLine, endLine,
+			'Staged lines ' + (startLine + 1) + '–' + (endLine + 1) + ' of ' + relPath + '.');
+	}
 
+	private async stageRange(root: string, relPath: string, baseline: string, working: string,
+		startLine: number, endLine: number, success: string): Promise<void> {
 		try {
-			await this.gitCli.applyPatchToIndex(repo.rootPath, patch);
-			await this.scmProvider.refreshRepository(repo.rootPath);
-			vscode.window.showInformationMessage(`Staged lines ${startLine + 1}–${endLine + 1} of ${relPath}.`);
+			const patch = buildPartialStagePatch(relPath, baseline.split(/\r?\n/), working.split(/\r?\n/),
+				startLine, endLine, baseline.endsWith('\n'), working.endsWith('\n'), baseline.includes('\r\n'));
+			if (!patch) {
+				vscode.window.showInformationMessage('Selected lines have no unstaged differences.');
+				return;
+			}
+			await this.gitCli.applyPatchToIndex(root, patch);
+			await this.scmProvider.refreshRepository(root);
+			vscode.window.showInformationMessage(success);
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : String(err);
 			vscode.window.showErrorMessage(`Could not stage selected chunk: ${msg}`);
@@ -298,13 +325,8 @@ export class PartialChunkService {
 		const indexContent = await this.gitCli.showFileAtRevision(repo.rootPath, `:0:${relPath}`);
 		const startLine = Math.max(0, change.modifiedStartLineNumber - 1);
 		const endLine = Math.max(startLine, (change.modifiedEndLineNumber || change.modifiedStartLineNumber) - 1);
-		const patch = buildPartialStagePatch(relPath, indexContent.split(/\r?\n/), doc.getText().split(/\r?\n/), startLine, endLine, indexContent.endsWith('\n'), doc.getText().endsWith('\n'));
-		if (!patch) {
-			return;
-		}
-		await this.gitCli.applyPatchToIndex(repo.rootPath, patch);
-		await this.scmProvider.refreshRepository(repo.rootPath);
-		vscode.window.showInformationMessage(`Staged hunk in ${path.basename(relPath)}.`);
+		await this.stageRange(repo.rootPath, relPath, indexContent, doc.getText(), startLine, endLine,
+			'Staged hunk in ' + path.basename(relPath) + '.');
 	}
 
 	public async revertQuickDiffChange(

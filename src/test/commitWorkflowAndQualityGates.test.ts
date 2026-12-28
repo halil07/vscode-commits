@@ -73,7 +73,7 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 	});
 
 	it('executes command-backed organize imports', async () => {
-		const doc = { lineCount: 1, lineAt: () => ({ text: '' }), save: vi.fn().mockResolvedValue(true) } as unknown as vscode.TextDocument;
+		const doc = { isDirty: true, lineCount: 1, lineAt: () => ({ text: '' }), save: vi.fn().mockResolvedValue(true) } as unknown as vscode.TextDocument;
 		vi.mocked(vscode.workspace.openTextDocument).mockResolvedValueOnce(doc);
 		const execute = vi.mocked(vscode.commands.executeCommand);
 		execute.mockResolvedValueOnce([{ title: 'Organize', command: 'qa.organize', arguments: ['fixture'] }]);
@@ -81,7 +81,7 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 		expect(execute).toHaveBeenCalledWith('vscode.executeCodeActionProvider', expect.anything(), expect.anything(), vscode.CodeActionKind.SourceOrganizeImports.value, 1);
 		expect(execute).toHaveBeenCalledWith('qa.organize', 'fixture');
 		expect(doc.save).toHaveBeenCalled();
-		});
+	});
 
 	it('uses only the index from Source Control and retains the message if the commit fails', async () => {
 		const source = vscode.scm.createSourceControl('commitPro', 'CommitLoom', vscode.Uri.file('/repo'));
@@ -244,6 +244,9 @@ describe('QualityGatesService, CommitWorkflowService & CommitToolViewProvider', 
 
 		// Empty message should warn and return false
 		expect(await commitWorkflow.executeCommit('/repo', { ...baseOpts, message: '   ' })).toBe(false);
+		for (const message of ['feat: ', 'fix(scope)!:', 'docs:\n\nbody']) {
+			expect(await commitWorkflow.executeCommit('/repo', { ...baseOpts, message }, ['src/a.ts'])).toBe(false);
+		}
 
 		// No files in active changelist and not amend -> returns false
 		expect(await commitWorkflow.executeCommit('/repo', baseOpts)).toBe(false);

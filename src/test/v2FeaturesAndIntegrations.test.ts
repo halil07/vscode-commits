@@ -506,14 +506,17 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 			const files = await gitCli.getStashChangedFiles(tmp.dir, stash.ref);
 			expect(files.find(f => f.relativePath === 'added.md')?.untracked).toBeFalsy();
 			expect(files.find(f => f.relativePath === 'İlk adımlar.md')?.untracked).toBe(true);
-			vi.mocked(repoManager.getActiveRepository).mockReturnValueOnce({
-				...repoManager.getRepositories()[0], rootPath: tmp.dir
-			});
+			const roots = repoManager.getRepositories();
+			vi.mocked(repoManager.getRepositories).mockReturnValue([...roots, { ...roots[0], rootPath: tmp.dir }]);
 			const item = new ShelfOrStashTreeItem(stash.ref, vscode.TreeItemCollapsibleState.None, 'stashEntry', undefined, stash);
 			await shelfManager.previewShelfOrStashInteractive(item);
 			const resources = vi.mocked(vscode.commands.executeCommand).mock.calls.at(-1)?.[2] as [vscode.Uri, undefined, vscode.Uri][];
 			const preview = resources.find(row => row[0].fsPath.endsWith('İlk adımlar.md'))!;
 			expect((await scmProvider.provideTextDocumentContent(preview[2])).trim()).toBe('Taslak');
+			await shelfManager.unstashChangesInteractive(item);
+			expect(tmp.git('show', ':added.md')).toBe('index');
+			expect(tmp.git('stash', 'list')).toBe('');
+			expect(fsSync.readFileSync(path.join(tmp.dir, 'İlk adımlar.md'), 'utf8').trim()).toBe('Taslak');
 		} finally {
 			tmp.cleanup();
 		}
@@ -555,6 +558,59 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 			tmp.cleanup();
 		}
 	});
+	it('preserves reword instructions through a real rebase edit and continue', async () => {
+		const tmp = createTempRepo();
+		try {
+			tmp.git('commit', '--allow-empty', '-m', 'first');
+			tmp.git('commit', '--allow-empty', '-m', 'second', '-m', 'body');
+			const entry = { shortHash: '', author: '', dateIso: '', subject: 'new subject' };
+			await rebasePanel['executeAutomatedInteractiveRebase'](tmp.dir, 'HEAD~2', [
+				{ ...entry, hash: tmp.git('rev-parse', 'HEAD~1'), action: 'edit' },
+				{ ...entry, hash: tmp.git('rev-parse', 'HEAD'), action: 'reword' }
+			]);
+			expect((await gitCli.getOperationState(tmp.dir)).kind).toBe('rebase');
+			const result = await gitCli.continueOperation(tmp.dir, 'rebase');
+			expect(result.exitCode, result.stderr).toBe(0);
+			expect(tmp.git('log', '-1', '--format=%B')).toBe('new subject\n\nbody');
+			expect((await gitCli.getOperationState(tmp.dir)).kind).toBe('none');
+		} finally {
+			tmp.cleanup();
+		}
+	}, 20000);
+
+	it('refuses partial replacements that would also stage unselected lines', () => {
+		expect(() => buildPartialStagePatch('app.ts', ['before'], ['one', 'two'], 0, 0))
+			.toThrow('Select the entire replacement');
+	});
+
+	it('preserves exact index bytes for empty files, CRLF and final newline changes', async () => {
+		const tmp = createTempRepo();
+		try {
+			tmp.git('config', 'core.autocrlf', 'false');
+			for (const [base, working, line, expected] of [
+				['', 'new\nnext\n', 0, 'new\n'],
+				['base\n', 'base\nnew\n', 1, 'base\nnew\n'],
+				['base', 'base\nnew\n', 1, 'base\nnew\n'],
+				['base\r\nlast\r\n', 'base\r\nedited\r\n', 1, 'base\r\nedited\r\n'],
+				['base\n', 'base', 0, 'base'],
+				['base', 'base\n', 0, 'base\n'],
+				['base\nlast', 'base\n', 1, 'base\n'],
+				['base\nlast', 'base', 0, 'base'],
+				['base\r\nlast\r\n', 'base', 0, 'base'],
+			] as const) {
+				fsSync.writeFileSync(path.join(tmp.dir, 'app.ts'), base);
+				tmp.git('add', 'app.ts');
+				const patch = buildPartialStagePatch('app.ts', base.split(/\r?\n/), working.split(/\r?\n/),
+					line, line, base.endsWith('\n'), working.endsWith('\n'), base.includes('\r\n'));
+				expect(patch).toBeDefined();
+				await gitCli.applyPatchToIndex(tmp.dir, patch!);
+				expect(execFileSync('git', ['show', ':app.ts'], { cwd: tmp.dir, encoding: 'utf8' })).toBe(expected);
+			}
+		} finally {
+			tmp.cleanup();
+		}
+	}, 20000);
+
 	it('stages additions after an unterminated index line without joining lines', async () => {
 		for (const [working, end, expected] of [
 			['base\nselected\nunselected\n', 1, 'base\nselected\n'],

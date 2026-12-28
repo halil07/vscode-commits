@@ -42,7 +42,9 @@ export class QualityGatesService {
 					continue;
 				}
 			}
-            const analysisBefore = options.analyzeCode && (options.reformatCode || options.optimizeImports) ? await vscode.workspace.openTextDocument(fileUri).then(doc => ({ doc, text: doc.getText() }), () => undefined) : undefined;
+			const analysisBefore = options.analyzeCode && (options.reformatCode || options.optimizeImports)
+				? await vscode.workspace.openTextDocument(fileUri).then(doc => ({ doc, text: doc.getText() }), () => undefined)
+				: undefined;
 			if (options.reformatCode) {
 				await this.formatDocumentIfSupported(fileUri);
 			}
@@ -51,7 +53,9 @@ export class QualityGatesService {
 				await this.optimizeImportsIfSupported(fileUri);
 			}
 
-            if (analysisBefore && analysisBefore.text !== analysisBefore.doc.getText()) { analysisChangedFiles.push(relPath); } else if (options.analyzeCode) {
+			if (analysisBefore && analysisBefore.text !== analysisBefore.doc.getText()) {
+				analysisChangedFiles.push(relPath);
+			} else if (options.analyzeCode) {
 				const diagnostics = vscode.languages.getDiagnostics(fileUri);
 				for (const diag of diagnostics) {
 					if (diag.severity === vscode.DiagnosticSeverity.Error) {
@@ -105,7 +109,15 @@ export class QualityGatesService {
 				}
 			}
 		}
-        if (analysisChangedFiles.length > 0) { warnings.push(`Diagnostics may be stale after pre-commit edits: ${analysisChangedFiles.join(', ')}`); await vscode.window.showWarningMessage(`Pre-commit edits changed ${analysisChangedFiles.join(', ')}. Diagnostics may be out of date. Review Problems and retry after they update.`, { modal: true }); return { proceed: false, summary: { passed: false, errors, warnings, todoItems, secretFindings } }; }
+		if (analysisChangedFiles.length > 0) {
+			const files = analysisChangedFiles.join(', ');
+			warnings.push('Diagnostics may be stale after pre-commit edits: ' + files);
+			await vscode.window.showWarningMessage(
+				'Pre-commit edits changed ' + files + '. Diagnostics may be out of date. Review Problems and retry after they update.',
+				{ modal: true }
+			);
+			return { proceed: false, summary: { passed: false, errors, warnings, todoItems, secretFindings } };
+		}
 		if (secretFindings.length > 0) {
 			const first = secretFindings[0];
 			const choice = await vscode.window.showWarningMessage(
@@ -186,10 +198,11 @@ export class QualityGatesService {
 			);
 			if (actions && actions.length > 0) {
 				const first = actions[0];
-				if ('edit' in first && first.edit) {await vscode.workspace.applyEdit(first.edit);}
+				if ('disabled' in first && first.disabled) { return; }
+				if ('edit' in first && first.edit && !await vscode.workspace.applyEdit(first.edit)) { return; }
 				const command = typeof first.command === 'string' ? first as vscode.Command : first.command;
-				if (command) {await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));}
-				await doc.save();
+				if (command) { await vscode.commands.executeCommand(command.command, ...(command.arguments ?? [])); }
+				if (doc.isDirty) { await doc.save(); }
 			}
 		} catch {
 			// Organize imports not supported for this language

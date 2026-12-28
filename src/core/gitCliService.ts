@@ -1017,7 +1017,7 @@ export class GitCliService implements vscode.Disposable {
 	}
 
 	public async popStash(repoRoot: string, stashRef: string): Promise<void> {
-		await this.execGit(repoRoot, ['stash', 'pop', stashRef]);
+		await this.execGit(repoRoot, ['stash', 'pop', '--index', stashRef]);
 	}
 
 	public async applyStash(repoRoot: string, stashRef: string): Promise<GitExecResult> {

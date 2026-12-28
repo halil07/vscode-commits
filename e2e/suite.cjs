@@ -192,6 +192,9 @@ exports.run = async () => {
 		await panel.locator('#useDraft').click();
 		assert.equal(await panel.locator('#commitMsg').inputValue(), 'Update example.txt');
 		log('Local draft reviewed');
+		await panel.locator('#commitMsg').fill('feat: ');
+		assert(await panel.locator('#commitBtn').isDisabled());
+		assert(await panel.locator('#commitPushBtn').isDisabled());
 		await panel.locator('#commitMsg').fill('Panel test');
 		await panel.locator('#commitBtn').click();
 		await until(() => git('log', '-1', '--format=%s') === 'Panel test', 'commit');
@@ -371,11 +374,12 @@ exports.run = async () => {
 		const formatAttempt = command('commit');
 		await quick('Format');
 		await dialog
-			.getByText(/Check TODO found/)
+			.getByText(/Diagnostics may be out of date/)
 			.first()
 			.waitFor();
 		await page.keyboard.press('Escape');
 		await formatAttempt;
+		assert.equal(git('rev-parse', 'HEAD'), todoHead);
 		assert(fs.readFileSync(file, 'utf8').startsWith('organized formatted '));
 		format.dispose();
 		organize.dispose();
@@ -406,15 +410,21 @@ exports.run = async () => {
 		assert.equal(git('branch', '--show-current'), 'stash-branch');
 		git('switch', 'topic');
 		git('branch', '-D', 'stash-branch');
+		await command('stageResource', { resourceUri: uri });
+		const stagedBeforeStash = git('write-tree');
 		await interact('stashChanges', 'stash pop demo');
 		await interact('unstashChanges', '');
 		assert(fs.readFileSync(file, 'utf8').includes('extra'));
+		assert.equal(git('write-tree'), stagedBeforeStash);
+		await command('unstageResource', { resourceUri: uri });
+		log('Stash pop restored the Git index');
 		await interact('shelveChanges', 'shelf demo', '');
 		assert(!fs.readFileSync(file, 'utf8').includes('extra'));
 		await wait(550);
 		await interact('unshelveChanges', '');
 		assert(fs.readFileSync(file, 'utf8').includes('extra'));
-		await interact('deleteShelfEntry', '');
+		await interact('deleteShelfEntry', '', button('Cancel'));
+		await interact('deleteShelfEntry', '', button('Delete'));
 		await command('unstageResource', { resourceUri: uri });
 		await command('stageResource', { resourceUri: uri });
 		assert(git('diff', '--cached').includes('+extra'));
@@ -457,6 +467,33 @@ exports.run = async () => {
 		await interact('deleteWorktree', '', button('Remove'));
 		assert(!fs.existsSync(path.join(root, 'work')));
 		await command('toggleStagingMode');
+		const eof = vscode.Uri.file(path.join(repo, 'eof.txt'));
+		fs.writeFileSync(eof.fsPath, 'base');
+		git('add', 'eof.txt');
+		fs.writeFileSync(eof.fsPath, 'base\nselected\nother');
+		const eofEditor = await vscode.window.showTextDocument(eof);
+		eofEditor.selection = new vscode.Selection(1, 0, 2, 0);
+		await command('stageSelectedLines');
+		const readIndex = () => execFileSync('git', ['show', ':eof.txt'], { cwd: repo, encoding: 'utf8' });
+		assert.equal(readIndex(), 'base\nselected\n');
+		await command('stageQuickDiffChange', eof, [{
+			originalStartLineNumber: 2, originalEndLineNumber: 0,
+			modifiedStartLineNumber: 3, modifiedEndLineNumber: 3
+		}], 0);
+		assert.equal(readIndex(), 'base\nselected\nother');
+		assert.equal(git('diff', '--', 'eof.txt'), '');
+		assert(await eofEditor.edit(edit => edit.delete(new vscode.Range(1, 8, 2, 5))));
+		await eofEditor.document.save();
+		await command('stageQuickDiffChange', eof, [{
+			originalStartLineNumber: 3, originalEndLineNumber: 3,
+			modifiedStartLineNumber: 2, modifiedEndLineNumber: 0
+		}], 0);
+		assert.equal(readIndex(), 'base\nselected');
+		assert.equal(git('diff', '--', 'eof.txt'), '');
+		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+		git('restore', '--staged', '--', 'eof.txt');
+		fs.unlinkSync(eof.fsPath);
+		log('Selected lines and Quick Diff preserved exact EOF bytes');
 		await edit('ONE\ntwo\nTHREE\nlast\nextra\n');
 		const editor = await vscode.window.showTextDocument(uri);
 		editor.selection = new vscode.Selection(0, 0, 0, 2);

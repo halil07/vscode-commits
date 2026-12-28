@@ -118,22 +118,28 @@ export class InteractiveRebasePanel {
 				if (entry.action === 'reword') {
 					const original = await this.gitCli.getCommitMessage(repoRoot, entry.hash);
 					const message = original.replace(/^[^\r\n]*/, () => entry.subject.trim());
-					const filename = 'message-' + todoLines.length;
+					const filename = 'commitloom-message-' + todoLines.length;
 					await fs.writeFile(path.join(tmpDir, filename), message, 'utf8');
-					todoLines.push('pick ' + entry.hash, 'exec git commit --amend --only -F "$COMMITPRO_TMP/' + filename + '"');
+					todoLines.push('pick ' + entry.hash,
+						'exec git commit --amend --allow-empty --only -F "$(git rev-parse --git-path rebase-merge)/' + filename + '"');
 				} else {
 					todoLines.push(entry.action + ' ' + entry.hash);
 				}
 			}
 			await fs.writeFile(path.join(tmpDir, 'todo'), todoLines.join('\n') + '\n', 'utf8');
 
+			// A later --continue has neither the initial process environment nor its temp directory.
+			// Keep reword messages with Git's own per-worktree rebase state until finish/abort.
+			const copyMessages = entries.some(entry => entry.action === 'reword')
+				? 'cp "$COMMITPRO_TMP"/commitloom-message-* "$(git rev-parse --git-path rebase-merge)/" && '
+				: '';
 			const res = await this.gitCli.execGit(
 				repoRoot,
 				['rebase', '-i', parentRef],
 				{
 					env: {
 						COMMITPRO_TMP: tmpDir.replace(/\\/g, '/'),
-						GIT_SEQUENCE_EDITOR: 'cp "$COMMITPRO_TMP/todo"',
+						GIT_SEQUENCE_EDITOR: copyMessages + 'cp "$COMMITPRO_TMP/todo"',
 						GIT_EDITOR: 'true'
 					},
 					allowNonZeroExit: true
@@ -141,8 +147,13 @@ export class InteractiveRebasePanel {
 			);
 
 			await this.scmProvider.refreshRepository(repoRoot);
-			if (res.exitCode === 0 && (await this.gitCli.getOperationState(repoRoot)).kind === 'rebase') {
-				vscode.window.showInformationMessage('Interactive Rebase paused. Amend if needed, then continue, skip, or abort.');
+			const state = await this.gitCli.getOperationState(repoRoot);
+			if (state.kind === 'rebase') {
+				if (res.exitCode !== 0) {
+					vscode.window.showWarningMessage('Interactive Rebase paused. Resolve the issue before continuing: ' + res.stderr.trim());
+				} else {
+					vscode.window.showInformationMessage('Interactive Rebase paused. Amend if needed, then continue, skip, or abort.');
+				}
 			} else if (res.exitCode === 0) {
 				vscode.window.showInformationMessage('Interactive Rebase completed successfully.');
 			} else {

@@ -6,7 +6,7 @@ import { CommitOptions, GitOperationState } from '../../core/types';
 import { ChangelistStore } from '../changelist/changelistStore';
 import { CommitProScmProvider } from '../changelist/scmProvider';
 import { RepositoryManager } from '../repository/repositoryManager';
-import { CommitWorkflowService } from './commitWorkflowService';
+import { CommitWorkflowService, emptyCommitPrefix } from './commitWorkflowService';
 
 /**
  * Non-Modal Commit Tool Window (Alt+0) (`commitPro.commitToolView`).
@@ -865,7 +865,8 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 			const hint = busy ? 'Committing…' : !currentState ? 'Open a Git repository to begin.' :
 				currentState.conflicts ? 'Resolve conflicts before committing.' :
 				!n && !amend.checked ? (index ? 'Stage changes in Source Control.' : total ? 'Select files to commit.' : 'No changes to commit.') :
-				!commitMsg.value.trim() ? 'Enter a commit message.' : '';
+				!commitMsg.value.trim() ? 'Enter a commit message.' :
+				${emptyCommitPrefix}.test(commitMsg.value.trim()) ? 'Add a subject after the prefix.' : '';
 			byId('feedback').textContent = hint || (amend.checked ? 'This replaces the last commit.' : '');
 			byId('commitBtn').textContent = amend.checked ? 'Amend' : 'Commit';
 			byId('commitBtn').disabled = byId('commitPushBtn').disabled = !!hint;
