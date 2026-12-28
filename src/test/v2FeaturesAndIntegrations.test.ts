@@ -39,18 +39,11 @@ import { mockConfigStore } from './__mocks__/vscode';
 function createTempRepo(): { dir: string; git: (...args: string[]) => string; cleanup: () => void } {
 	const dir = fsSync.mkdtempSync(path.join(os.tmpdir(), 'commitpro-v2-'));
 	const git = (...args: string[]) =>
-		execFileSync('git', args, {
-			cwd: dir,
-			encoding: 'utf8',
-			env: {
-				...process.env,
-				GIT_AUTHOR_NAME: 'Test Dev',
-				GIT_AUTHOR_EMAIL: 'dev@example.invalid',
-				GIT_COMMITTER_NAME: 'Test Dev',
-				GIT_COMMITTER_EMAIL: 'dev@example.invalid'
-			}
-		}).trim();
+		execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
 	git('init', '-b', 'main');
+	// GitCliService launches its own Git processes in this repository.
+	git('config', 'user.name', 'Test Dev');
+	git('config', 'user.email', 'dev@example.invalid');
 	git('config', 'commit.gpgsign', 'false');
 	fsSync.writeFileSync(path.join(dir, 'app.ts'), 'line1\nline2\nline3\nline4\nline5\n');
 	git('add', 'app.ts');
@@ -382,12 +375,11 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 			tmp.git('checkout', '-b', 'conflict-br', head1);
 			fsSync.writeFileSync(path.join(tmp.dir, 'app.ts'), 'line1\nconflict_branch\nline3\nline4\nline5\n');
 			tmp.git('commit', '-am', 'conflict branch');
-			tmp.git('merge', 'main', '--no-commit', '--no-ff');
-		} catch {
-			// Expected git merge conflict exit status
-		}
+			expect(() => tmp.git('merge', 'main', '--no-commit', '--no-ff')).toThrow(
+				expect.objectContaining({ status: 1 })
+			);
+			expect(tmp.git('diff', '--name-only', '--diff-filter=U')).toBe('app.ts');
 
-		try {
 			const opState = await gitCli.getOperationState(tmp.dir, 1);
 			expect(opState.kind).toBe('merge');
 			const abortRes = await gitCli.abortOperation(tmp.dir, 'merge');
