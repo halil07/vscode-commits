@@ -13,7 +13,11 @@ import {
 	GitCommitLogEntry,
 	GitFileChange,
 	GitLogFilter,
+	GitOperationKind,
+	GitOperationState,
+	GitReflogEntry,
 	GitRemoteInfo,
+	GitTagInfo,
 	StashEntry,
 	SubmoduleInfo,
 	WorktreeInfo
@@ -593,10 +597,21 @@ export class GitCliService implements vscode.Disposable {
 		const format = `%H${sep}%h${sep}%P${sep}%an${sep}%ae${sep}%aI${sep}%cI${sep}%D${sep}%s`;
 		const args: string[] = ['log', `--max-count=${maxCount}`, `--pretty=format:${format}`];
 
+		if (filter?.skip && filter.skip > 0) {
+			args.push(`--skip=${filter.skip}`);
+		}
+
 		if (filter?.branch && filter.branch.trim() && filter.branch !== 'ALL') {
 			args.push(filter.branch.trim());
 		} else {
 			args.push('--all');
+		}
+
+		if (filter?.firstParent) {
+			args.push('--first-parent');
+		}
+		if (filter?.noMerges) {
+			args.push('--no-merges');
 		}
 
 		if (filter?.user && filter.user.trim()) {
@@ -616,8 +631,18 @@ export class GitCliService implements vscode.Disposable {
 		}
 
 		const search = filter?.searchPattern?.trim() ?? '';
-		const hashPrefix = !filter?.isRegex && /^[0-9a-f]{7,40}$/i.test(search) ? search.toLowerCase() : '';
-		if (filter?.searchPattern && search && !hashPrefix) {
+		const searchMode = filter?.searchMode ?? 'message';
+		const hashPrefix = searchMode === 'message' && !filter?.isRegex && /^[0-9a-f]{7,40}$/i.test(search)
+			? search.toLowerCase()
+			: '';
+		if (search && searchMode === 'diff-string') {
+			args.push(`-S${search}`);
+			if (filter?.isRegex) {
+				args.push('--pickaxe-regex');
+			}
+		} else if (search && searchMode === 'diff-regex') {
+			args.push(`-G${search}`);
+		} else if (filter?.searchPattern && search && !hashPrefix) {
 			args.push(`--grep=${filter.searchPattern.trim()}`);
 			args.push('-i');
 			if (filter.isRegex) {
@@ -705,12 +730,7 @@ export class GitCliService implements vscode.Disposable {
 		return entries;
 	}
 
-	public async getCommitChangedFiles(repoRoot: string, commitHash: string): Promise<CommitFileDelta[]> {
-		const { stdout } = await this.execGit(
-			repoRoot,
-			['diff-tree', '--no-commit-id', '--name-status', '-z', '-M', '-r', '--diff-merges=first-parent', '--root', commitHash, '--']
-		);
-
+	private parseNameStatusZ(stdout: string): CommitFileDelta[] {
 		const deltas: CommitFileDelta[] = [];
 		const fields = stdout.split('\0').values();
 		for (const status of fields) {
@@ -723,6 +743,63 @@ export class GitCliService implements vscode.Disposable {
 			deltas.push({ status, relativePath, oldRelativePath: moved ? original : undefined });
 		}
 		return deltas;
+	}
+
+	public async getCommitChangedFiles(repoRoot: string, commitHash: string): Promise<CommitFileDelta[]> {
+		const { stdout } = await this.execGit(
+			repoRoot,
+			['diff-tree', '--no-commit-id', '--name-status', '-z', '-M', '-r', '--diff-merges=first-parent', '--root', commitHash, '--']
+		);
+		return this.parseNameStatusZ(stdout);
+	}
+
+	public async getCommitRangeChangedFiles(repoRoot: string, fromRef: string, toRef: string): Promise<CommitFileDelta[]> {
+		const { stdout, exitCode } = await this.execGit(
+			repoRoot,
+			['diff', '--name-status', '-z', '-M', fromRef, toRef, '--'],
+			{ allowNonZeroExit: true }
+		);
+		return exitCode === 0 ? this.parseNameStatusZ(stdout) : [];
+	}
+
+	public async getWorkingTreeDiffFiles(repoRoot: string, targetRef: string): Promise<CommitFileDelta[]> {
+		const { stdout, exitCode } = await this.execGit(
+			repoRoot,
+			['diff', '--name-status', '-z', '-M', targetRef, '--'],
+			{ allowNonZeroExit: true }
+		);
+		return exitCode === 0 ? this.parseNameStatusZ(stdout) : [];
+	}
+
+	public async getFileDiff(repoRoot: string, relativePath: string, cached = false): Promise<string> {
+		const normalized = relativePath.replace(/\\/g, '/');
+		const args = ['diff', '--no-color', '--no-ext-diff', '-U0'];
+		if (cached) {
+			args.push('--cached');
+		}
+		args.push('--', normalized);
+		const { stdout, exitCode } = await this.execGit(repoRoot, args, {
+			allowNonZeroExit: true,
+			env: { GIT_LITERAL_PATHSPECS: '1' },
+			omitOutput: true
+		});
+		return exitCode === 0 ? stdout : '';
+	}
+
+	public async getCommitTemplate(repoRoot: string): Promise<string> {
+		const { stdout, exitCode } = await this.execGit(repoRoot, ['config', '--get', 'commit.template'], {
+			allowNonZeroExit: true
+		});
+		if (exitCode !== 0 || !stdout.trim()) {
+			return '';
+		}
+		const templatePath = stdout.trim();
+		const resolved = path.isAbsolute(templatePath) ? templatePath : path.join(repoRoot, templatePath);
+		try {
+			return await fs.readFile(resolved, 'utf8');
+		} catch {
+			return '';
+		}
 	}
 
 	public async getSelectionHistory(repoRoot: string, relativePath: string, startLine: number, endLine: number): Promise<string> {
@@ -932,6 +1009,27 @@ export class GitCliService implements vscode.Disposable {
 		await this.execGit(repoRoot, ['stash', 'pop', stashRef]);
 	}
 
+	public async applyStash(repoRoot: string, stashRef: string): Promise<GitExecResult> {
+		return this.execGit(repoRoot, ['stash', 'apply', stashRef], { allowNonZeroExit: true });
+	}
+
+	public async dropStash(repoRoot: string, stashRef: string): Promise<void> {
+		await this.execGit(repoRoot, ['stash', 'drop', stashRef]);
+	}
+
+	public async branchFromStash(repoRoot: string, branchName: string, stashRef: string): Promise<void> {
+		await this.execGit(repoRoot, ['stash', 'branch', branchName, stashRef]);
+	}
+
+	public async getStashChangedFiles(repoRoot: string, stashRef: string): Promise<CommitFileDelta[]> {
+		const { stdout, exitCode } = await this.execGit(
+			repoRoot,
+			['stash', 'show', '--name-status', '-z', '--include-untracked', stashRef],
+			{ allowNonZeroExit: true }
+		);
+		return exitCode === 0 ? this.parseNameStatusZ(stdout) : [];
+	}
+
 	public async createDiffPatch(repoRoot: string, relativePaths?: string[]): Promise<string> {
 		const args = ['diff', 'HEAD', '--binary'];
 		if (relativePaths && relativePaths.length > 0) {
@@ -953,6 +1051,261 @@ export class GitCliService implements vscode.Disposable {
 			return this.execGit(repoRoot, args, { allowNonZeroExit: true });
 		}
 		return result;
+	}
+
+	// =========================================================================
+	// In-Progress Operations (Merge / Rebase / Cherry-Pick / Revert / Bisect)
+	// =========================================================================
+
+	public async getOperationState(repoRoot: string, conflictCount = 0): Promise<GitOperationState> {
+		const { stdout, exitCode } = await this.execGit(repoRoot, ['rev-parse', '--git-dir'], {
+			allowNonZeroExit: true,
+			omitOutput: true
+		});
+		if (exitCode !== 0 || !stdout.trim()) {
+			return { kind: 'none', conflictCount, label: '' };
+		}
+		const rawDir = stdout.trim();
+		const gitDir = path.isAbsolute(rawDir) ? rawDir : path.join(repoRoot, rawDir);
+
+		const readTrim = async (...segments: string[]): Promise<string> => {
+			try {
+				return (await fs.readFile(path.join(gitDir, ...segments), 'utf8')).trim();
+			} catch {
+				return '';
+			}
+		};
+
+		const rebaseMsgnum = await readTrim('rebase-merge', 'msgnum');
+		const rebaseEnd = await readTrim('rebase-merge', 'end');
+		if (/^\d+$/.test(rebaseMsgnum)) {
+			const currentStep = parseInt(rebaseMsgnum, 10);
+			const totalSteps = /^\d+$/.test(rebaseEnd) ? parseInt(rebaseEnd, 10) : undefined;
+			const stepSuffix = totalSteps ? ` (${currentStep}/${totalSteps})` : '';
+			return { kind: 'rebase', conflictCount, label: `Rebase in progress${stepSuffix}`, currentStep, totalSteps };
+		}
+
+		const rebaseApplyNext = await readTrim('rebase-apply', 'next');
+		const rebaseApplyLast = await readTrim('rebase-apply', 'last');
+		if (/^\d+$/.test(rebaseApplyNext)) {
+			const currentStep = parseInt(rebaseApplyNext, 10);
+			const totalSteps = /^\d+$/.test(rebaseApplyLast) ? parseInt(rebaseApplyLast, 10) : undefined;
+			const stepSuffix = totalSteps ? ` (${currentStep}/${totalSteps})` : '';
+			return { kind: 'rebase', conflictCount, label: `Rebase in progress${stepSuffix}`, currentStep, totalSteps };
+		}
+
+		const mergeHead = await readTrim('MERGE_HEAD');
+		if (/^[0-9a-f]{40}\b/i.test(mergeHead)) {
+			return { kind: 'merge', conflictCount, label: 'Merge in progress' };
+		}
+
+		const cherryPickHead = await readTrim('CHERRY_PICK_HEAD');
+		if (/^[0-9a-f]{40}\b/i.test(cherryPickHead)) {
+			return { kind: 'cherry-pick', conflictCount, label: 'Cherry-pick in progress' };
+		}
+
+		const revertHead = await readTrim('REVERT_HEAD');
+		if (/^[0-9a-f]{40}\b/i.test(revertHead)) {
+			return { kind: 'revert', conflictCount, label: 'Revert in progress' };
+		}
+
+		const bisectLog = await readTrim('BISECT_LOG');
+		if (bisectLog.includes('git bisect start')) {
+			const bisectBad = (await readTrim('refs', 'bisect', 'bad')).slice(0, 7) || undefined;
+			return { kind: 'bisect', conflictCount, label: 'Git Bisect active', bisectBad };
+		}
+
+		return { kind: 'none', conflictCount, label: '' };
+	}
+
+	public async continueOperation(repoRoot: string, kind: GitOperationKind): Promise<GitExecResult> {
+		if (kind === 'none' || kind === 'bisect') {
+			return { stdout: '', stderr: '', exitCode: 0 };
+		}
+		return this.execGit(repoRoot, [kind, '--continue'], {
+			allowNonZeroExit: true,
+			env: { GIT_EDITOR: 'true' }
+		});
+	}
+
+	public async skipOperation(repoRoot: string, kind: GitOperationKind): Promise<GitExecResult> {
+		if (kind === 'rebase' || kind === 'cherry-pick' || kind === 'revert') {
+			return this.execGit(repoRoot, [kind, '--skip'], {
+				allowNonZeroExit: true,
+				env: { GIT_EDITOR: 'true' }
+			});
+		}
+		return { stdout: '', stderr: `Skip is not supported for ${kind}.`, exitCode: 1 };
+	}
+
+	public async abortOperation(repoRoot: string, kind: GitOperationKind): Promise<GitExecResult> {
+		if (kind === 'bisect') {
+			return this.bisectReset(repoRoot);
+		}
+		if (kind === 'none') {
+			return { stdout: '', stderr: '', exitCode: 0 };
+		}
+		return this.execGit(repoRoot, [kind, '--abort'], { allowNonZeroExit: true });
+	}
+
+	// =========================================================================
+	// Reflog, Bisect, Fixup/Autosquash, Tags & Remote Web Links
+	// =========================================================================
+
+	public async getReflog(repoRoot: string, maxCount = 100): Promise<GitReflogEntry[]> {
+		const sep = '\x1f';
+		const format = `%gd${sep}%H${sep}%h${sep}%gs${sep}%cI${sep}%an`;
+		const { stdout, exitCode } = await this.execGit(
+			repoRoot,
+			['reflog', `--max-count=${maxCount}`, `--pretty=format:${format}`],
+			{ allowNonZeroExit: true }
+		);
+		if (exitCode !== 0 || !stdout.trim()) {
+			return [];
+		}
+		const entries: GitReflogEntry[] = [];
+		for (const line of stdout.split(/\r?\n/)) {
+			if (!line.trim()) {
+				continue;
+			}
+			const [selector, hash, shortHash, rawSubject, dateIso, author] = line.split(sep);
+			if (!hash) {
+				continue;
+			}
+			const colonIdx = (rawSubject || '').indexOf(':');
+			const action = colonIdx > 0 ? rawSubject.slice(0, colonIdx).trim() : 'reflog';
+			const subject = colonIdx > 0 ? rawSubject.slice(colonIdx + 1).trim() : (rawSubject || '');
+			entries.push({
+				selector: selector || '',
+				hash,
+				shortHash: shortHash || hash.slice(0, 7),
+				action,
+				subject,
+				dateIso: dateIso || '',
+				author: author || ''
+			});
+		}
+		return entries;
+	}
+
+	public async bisectStart(repoRoot: string, badRef: string, goodRef?: string): Promise<GitExecResult> {
+		const args = ['bisect', 'start', badRef];
+		if (goodRef) {
+			args.push(goodRef);
+		}
+		return this.execGit(repoRoot, args, { allowNonZeroExit: true });
+	}
+
+	public async bisectMark(repoRoot: string, verdict: 'good' | 'bad' | 'skip'): Promise<GitExecResult> {
+		return this.execGit(repoRoot, ['bisect', verdict], { allowNonZeroExit: true });
+	}
+
+	public async bisectReset(repoRoot: string): Promise<GitExecResult> {
+		return this.execGit(repoRoot, ['bisect', 'reset'], { allowNonZeroExit: true });
+	}
+
+	public async createFixupCommit(repoRoot: string, targetHash: string, specificFiles?: string[]): Promise<GitExecResult> {
+		const literal = { env: { GIT_LITERAL_PATHSPECS: '1' }, allowNonZeroExit: true };
+		const args = ['commit', `--fixup=${targetHash}`];
+		if (specificFiles && specificFiles.length > 0) {
+			args.push('--only', '--', ...specificFiles);
+		}
+		return this.execGit(repoRoot, args, literal);
+	}
+
+	public async autosquashRebase(repoRoot: string, baseRef: string): Promise<GitExecResult> {
+		return this.execGit(
+			repoRoot,
+			['rebase', '-i', '--autosquash', '--autostash', baseRef],
+			{
+				allowNonZeroExit: true,
+				env: { GIT_SEQUENCE_EDITOR: 'true', GIT_EDITOR: 'true' }
+			}
+		);
+	}
+
+	public async listTags(repoRoot: string): Promise<GitTagInfo[]> {
+		const sep = '\x1f';
+		const format = `%(refname:short)${sep}%(objectname:short)${sep}%(objecttype)${sep}%(contents:subject)`;
+		const { stdout, exitCode } = await this.execGit(
+			repoRoot,
+			['for-each-ref', '--sort=-creatordate', `--format=${format}`, 'refs/tags'],
+			{ allowNonZeroExit: true }
+		);
+		if (exitCode !== 0 || !stdout.trim()) {
+			return [];
+		}
+		const tags: GitTagInfo[] = [];
+		for (const line of stdout.split(/\r?\n/)) {
+			if (!line.trim()) {
+				continue;
+			}
+			const [name, hash, objectType, subject] = line.split(sep);
+			if (!name) {
+				continue;
+			}
+			tags.push({
+				name,
+				hash: hash || '',
+				subject: subject || '',
+				isAnnotated: objectType === 'tag'
+			});
+		}
+		return tags;
+	}
+
+	public async deleteTag(repoRoot: string, tagName: string, deleteRemote = false, remote = 'origin'): Promise<void> {
+		await this.execGit(repoRoot, ['tag', '-d', tagName]);
+		if (deleteRemote) {
+			await this.execGit(repoRoot, ['push', remote, `:refs/tags/${tagName}`]);
+		}
+	}
+
+	public async pushTag(repoRoot: string, tagName: string, remote = 'origin'): Promise<void> {
+		await this.execGit(repoRoot, ['push', remote, `refs/tags/${tagName}`]);
+	}
+
+	public static parseRemoteWebUrl(remoteUrl: string): { baseUrl: string; provider: 'github' | 'gitlab' | 'bitbucket' | 'other' } | undefined {
+		const trimmed = remoteUrl.trim();
+		if (!trimmed) {
+			return undefined;
+		}
+		const scpMatch = /^(?:[^@]+@)?([^:/]+):(.+?)(?:\.git)?$/i.exec(trimmed);
+		const httpMatch = /^https?:\/\/(?:[^@]+@)?([^/]+)\/(.+?)(?:\.git)?\/?$/i.exec(trimmed);
+		const sshMatch = /^ssh:\/\/(?:[^@]+@)?([^/:]+)(?::\d+)?\/(.+?)(?:\.git)?\/?$/i.exec(trimmed);
+		let host: string;
+		let repoPath: string;
+		if (httpMatch) {
+			host = httpMatch[1];
+			repoPath = httpMatch[2];
+		} else if (sshMatch) {
+			host = sshMatch[1];
+			repoPath = sshMatch[2];
+		} else if (scpMatch) {
+			host = scpMatch[1];
+			repoPath = scpMatch[2];
+		} else {
+			return undefined;
+		}
+		const normalized = `https://${host}/${repoPath}`;
+		const lowerHost = host.toLowerCase();
+		const provider = lowerHost.includes('github')
+			? 'github'
+			: lowerHost.includes('gitlab')
+				? 'gitlab'
+				: lowerHost.includes('bitbucket')
+					? 'bitbucket'
+					: 'other';
+		return { baseUrl: normalized, provider };
+	}
+
+	public async getRemoteWebUrl(repoRoot: string, remoteName = 'origin'): Promise<{ baseUrl: string; provider: 'github' | 'gitlab' | 'bitbucket' | 'other' } | undefined> {
+		const remotes = await this.getRemotes(repoRoot);
+		const target = remotes.find(r => r.name === remoteName) ?? remotes[0];
+		if (!target) {
+			return undefined;
+		}
+		return GitCliService.parseRemoteWebUrl(target.fetchUrl || target.pushUrl);
 	}
 
 	public dispose(): void {

@@ -6,7 +6,7 @@ import { RepositoryManager } from './modules/repository/repositoryManager';
 import { WorktreeProvider, WorktreeTreeItem } from './modules/repository/worktreeProvider';
 import { ChangelistStore } from './modules/changelist/changelistStore';
 import { CommitProScmProvider, COMMIT_PRO_ORIG_SCHEME } from './modules/changelist/scmProvider';
-import { PartialChunkService } from './modules/changelist/partialChunkService';
+import { PartialChunkService, QuickDiffLineChange } from './modules/changelist/partialChunkService';
 import { QualityGatesService } from './modules/commit/qualityGatesService';
 import { CommitWorkflowService } from './modules/commit/commitWorkflowService';
 import { CommitToolViewProvider } from './modules/commit/commitToolViewProvider';
@@ -17,6 +17,7 @@ import { ProtectedBranchGuard } from './modules/audit/protectedBranchGuard';
 import { ShelfManager, ShelfOrStashTreeItem } from './modules/audit/shelfManager';
 import { BlameAnnotationController } from './modules/audit/blameAnnotationController';
 import { GitLogViewProvider } from './modules/audit/gitLogViewProvider';
+import { registerNativeIntegrations } from './modules/integrations/nativeIntegrations';
 
 /**
  * Extension Entry Point (Composition Root).
@@ -32,11 +33,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	// 2. Audit, Protection & Shelf Layer
 	const protectedBranchGuard = new ProtectedBranchGuard(gitCli, repoManager, scmProvider);
-	const shelfManager = new ShelfManager(gitCli, repoManager, changelistStore, scmProvider);
+	const shelfManager = new ShelfManager(gitCli, repoManager, changelistStore, scmProvider, context.storageUri);
 	const blameController = new BlameAnnotationController(gitCli, repoManager);
 
 	// 3. Commit Pipeline & Non-Modal Commit Tool Window (Alt+0)
-	const qualityGates = new QualityGatesService();
+	const qualityGates = new QualityGatesService(gitCli);
 	const commitWorkflow = new CommitWorkflowService(
 		gitCli,
 		repoManager,
@@ -63,7 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		protectedBranchGuard
 	);
 
-	// 5. Swimlane DAG Git Log & Console Tool Window (Alt+9) & Worktrees
+	// 5. Swimlane DAG Git Log, Reflog & Console Tool Window (Alt+9) & Worktrees
 	const gitLogView = new GitLogViewProvider(
 		gitCli,
 		repoManager,
@@ -72,6 +73,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		interactiveRebasePanel
 	);
 	const worktreeProvider = new WorktreeProvider(gitCli, repoManager);
+
+	const repoTreeView = vscode.window.createTreeView('commitPro.repositoryView', {
+		treeDataProvider: repoManager,
+		showCollapseAll: true
+	});
+	const shelfTreeView = vscode.window.createTreeView('commitPro.shelfView', {
+		treeDataProvider: shelfManager,
+		showCollapseAll: true
+	});
+	const worktreeTreeView = vscode.window.createTreeView('commitPro.worktreeView', {
+		treeDataProvider: worktreeProvider,
+		showCollapseAll: true
+	});
+
+	const updateShelfBadge = async () => {
+		const count = await shelfManager.getTotalItemCount().catch(() => 0);
+		shelfTreeView.badge = count > 0
+			? { value: count, tooltip: `${count} shelved/stashed item(s)` }
+			: undefined;
+	};
+	const shelfBadgeSub = shelfManager.onDidChangeTreeData(() => {
+		void updateShelfBadge();
+	});
 
 	context.subscriptions.push(
 		gitCli,
@@ -85,10 +109,29 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 		branchWidget,
 		gitLogView,
 		worktreeProvider,
-		vscode.workspace.registerTextDocumentContentProvider(COMMIT_PRO_ORIG_SCHEME, scmProvider),
-		vscode.window.registerTreeDataProvider('commitPro.repositoryView', repoManager),
-		vscode.window.registerTreeDataProvider('commitPro.shelfView', shelfManager),
-		vscode.window.registerTreeDataProvider('commitPro.worktreeView', worktreeProvider)
+		repoTreeView,
+		shelfTreeView,
+		worktreeTreeView,
+		shelfBadgeSub,
+		vscode.workspace.registerTextDocumentContentProvider(COMMIT_PRO_ORIG_SCHEME, scmProvider)
+	);
+
+	if (typeof vscode.window.registerWebviewPanelSerializer === 'function') {
+		context.subscriptions.push(
+			vscode.window.registerWebviewPanelSerializer(CommitToolViewProvider.viewType, commitToolView),
+			vscode.window.registerWebviewPanelSerializer(GitLogViewProvider.viewType, gitLogView)
+		);
+	}
+
+	context.subscriptions.push(
+		...registerNativeIntegrations(
+			gitCli,
+			repoManager,
+			changelistStore,
+			scmProvider,
+			shelfManager,
+			gitLogView
+		)
 	);
 
 	// Register All Commands
@@ -102,6 +145,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	register('commitPro.refresh', async () => {
 		await repoManager.discoverRepositories();
 		await scmProvider.syncAllRepositories();
+		await updateShelfBadge();
 	});
 
 	register('commitPro.initRepository', () => repoManager.createGitRepositoryInteractive());
@@ -256,6 +300,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 	register('commitPro.rollbackSelectedLines', () => partialChunkService.rollbackSelectedLines());
 	register('commitPro.stageSelectedLines', () => partialChunkService.stageSelectedLines());
+	register('commitPro.stageQuickDiffChange', (uri?: vscode.Uri, changes?: QuickDiffLineChange[], index?: number) =>
+		partialChunkService.stageQuickDiffChange(uri, changes, index)
+	);
+	register('commitPro.revertQuickDiffChange', (uri?: vscode.Uri, changes?: QuickDiffLineChange[], index?: number) =>
+		partialChunkService.revertQuickDiffChange(uri, changes, index)
+	);
 	register('commitPro.openFileDiff', (res?: vscode.SourceControlResourceState | vscode.Uri) => {
 		const uri = res && 'resourceUri' in res ? res.resourceUri : (res as vscode.Uri | undefined);
 		return scmProvider.openFileDiff(uri);
@@ -315,15 +365,56 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 	register('commitPro.unstashChanges', (item?: ShelfOrStashTreeItem) =>
 		shelfManager.unstashChangesInteractive(item)
 	);
+	register('commitPro.applyStash', (item?: ShelfOrStashTreeItem) =>
+		shelfManager.applyStashInteractive(item)
+	);
+	register('commitPro.dropStash', (item?: ShelfOrStashTreeItem) =>
+		shelfManager.dropStashInteractive(item)
+	);
+	register('commitPro.branchFromStash', (item?: ShelfOrStashTreeItem) =>
+		shelfManager.branchFromStashInteractive(item)
+	);
+	register('commitPro.previewShelfOrStash', (item?: ShelfOrStashTreeItem) =>
+		shelfManager.previewShelfOrStashInteractive(item)
+	);
 	register('commitPro.createWorktree', () => worktreeProvider.createWorktreeInteractive());
 	register('commitPro.openWorktree', (item?: WorktreeTreeItem) => worktreeProvider.openWorktree(item));
 	register('commitPro.deleteWorktree', (item?: WorktreeTreeItem) =>
 		worktreeProvider.deleteWorktreeInteractive(item)
 	);
 
+	// Internal Hover / Deep-Link Commands (not exposed in Command Palette)
+	register('commitPro.openCommitInLog', (sha?: string) =>
+		typeof sha === 'string' && sha ? gitLogView.focusWithSearch(sha) : gitLogView.focusWithFilter()
+	);
+	register('commitPro.copyCommitSha', async (sha?: string) => {
+		if (typeof sha === 'string' && sha) {
+			await vscode.env.clipboard.writeText(sha);
+			vscode.window.setStatusBarMessage(`$(copy) Copied SHA ${sha.slice(0, 7)}`, 3000);
+		}
+	});
+	register('commitPro.openCommitOnRemote', async (sha?: string) => {
+		const repo = repoManager.getActiveRepository();
+		if (!repo || typeof sha !== 'string' || !sha) {
+			return;
+		}
+		const remote = await gitCli.getRemoteWebUrl(repo.rootPath).catch(() => undefined);
+		if (!remote) {
+			vscode.window.showWarningMessage('No recognized Git remote URL found for this repository.');
+			return;
+		}
+		const commitPath = remote.provider === 'gitlab'
+			? `/-/commit/${sha}`
+			: remote.provider === 'bitbucket'
+				? `/commits/${sha}`
+				: `/commit/${sha}`;
+		await vscode.env.openExternal(vscode.Uri.parse(`${remote.baseUrl}${commitPath}`));
+	});
+
 	// Initial Discovery & SCM Sync
 	await repoManager.discoverRepositories();
 	await scmProvider.syncAllRepositories();
+	await updateShelfBadge();
 }
 
 export function deactivate(): void {}

@@ -2,15 +2,17 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { GitCliService } from '../../core/gitCliService';
+import { Diff3Region } from '../../core/types';
 import { CommitProScmProvider } from '../changelist/scmProvider';
+import { explainConflictWithAi } from '../commit/messageDraft';
 import { RepositoryManager } from '../repository/repositoryManager';
 import { Diff3Engine } from './diff3Engine';
 
 /**
  * 3-Pane Visual Conflict Resolution Engine.
- * Displays Left (Yours / Local), Center (Editable Result initialized from Base revision),
- * and Right (Theirs / Incoming) with synchronized scrolling, "Magic Wand"
- * (Apply All Non-Conflicting Changes), "Resolve Simple Conflicts", and per-block arrows (>> / << / X).
+ * Displays a Conflicted Files switcher sidebar, Left (Yours / Local), Center (Editable Result initialized from Base revision),
+ * and Right (Theirs / Incoming) with synchronized scrolling, "Magic Wand" (Apply All Non-Conflicting Changes),
+ * "Resolve Simple Conflicts", Prev/Next conflict navigation, Reset to Base, AI Conflict Explainer, and per-block arrows.
  */
 export class ThreeWayMergePanel {
 	public constructor(
@@ -45,14 +47,26 @@ export class ThreeWayMergePanel {
 			targetUri = picked.uri;
 		}
 
-		const relPath = path.relative(repo.rootPath, targetUri.fsPath).replace(/\\/g, '/');
-		const stages = await this.gitCli.getConflictStages(repo.rootPath, relPath);
+		let currentUri = targetUri;
+		let relPath = path.relative(repo.rootPath, currentUri.fsPath).replace(/\\/g, '/');
+		let baseContent = '';
+		let yoursContent = '';
+		let theirsContent = '';
+		let initialRegions: Diff3Region[] = [];
+		let regions: Diff3Region[] = [];
 
-		const baseContent = stages.baseContent;
-		const yoursContent = stages.yoursContent;
-		const theirsContent = stages.theirsContent;
+		const loadFile = async (fileUri: vscode.Uri): Promise<void> => {
+			currentUri = fileUri;
+			relPath = path.relative(repo.rootPath, fileUri.fsPath).replace(/\\/g, '/');
+			const stages = await this.gitCli.getConflictStages(repo.rootPath, relPath);
+			baseContent = stages.baseContent;
+			yoursContent = stages.yoursContent;
+			theirsContent = stages.theirsContent;
+			initialRegions = Diff3Engine.computeRegions(baseContent, yoursContent, theirsContent);
+			regions = initialRegions.map(r => ({ ...r, resolvedLines: [...r.resolvedLines] }));
+		};
 
-		let regions = Diff3Engine.computeRegions(baseContent, yoursContent, theirsContent);
+		await loadFile(currentUri);
 
 		const panel = vscode.window.createWebviewPanel(
 			'commitPro3WayMerge',
@@ -62,9 +76,18 @@ export class ThreeWayMergePanel {
 		);
 
 		const sendState = () => {
+			const conflictedFiles = this.scmProvider
+				.getLatestChanges(repo.rootPath)
+				.filter(c => c.isConflicted)
+				.map(c => c.relativePath);
+			if (!conflictedFiles.includes(relPath)) {
+				conflictedFiles.unshift(relPath);
+			}
+			panel.title = `Merge Revisions: ${path.basename(relPath)}`;
 			panel.webview.postMessage({
 				type: 'state',
 				relativePath: relPath,
+				conflictedFiles,
 				baseContent,
 				yoursContent,
 				theirsContent,
@@ -75,9 +98,39 @@ export class ThreeWayMergePanel {
 
 		panel.webview.html = this.getHtml(panel.webview, relPath);
 
+		const advanceOrDispose = async (statusMsg: string) => {
+			await this.scmProvider.refreshRepository(repo.rootPath);
+			const remaining = this.scmProvider
+				.getLatestChanges(repo.rootPath)
+				.filter(c => c.isConflicted && c.relativePath !== relPath);
+			if (remaining.length > 0) {
+				vscode.window.setStatusBarMessage(`$(check) ${statusMsg} — loading next conflict`, 4000);
+				await loadFile(remaining[0].uri);
+				sendState();
+			} else {
+				vscode.window.setStatusBarMessage(`$(check) ${statusMsg}`, 4000);
+				panel.dispose();
+			}
+		};
+
 		panel.webview.onDidReceiveMessage(async msg => {
 			switch (msg.type) {
 				case 'ready':
+					sendState();
+					break;
+
+				case 'switchFile': {
+					const nextRel = String(msg.relativePath || '');
+					if (!nextRel || nextRel === relPath) {
+						break;
+					}
+					await loadFile(vscode.Uri.file(path.join(repo.rootPath, nextRel)));
+					sendState();
+					break;
+				}
+
+				case 'resetToBase':
+					regions = initialRegions.map(r => ({ ...r, resolvedLines: [...r.resolvedLines] }));
 					sendState();
 					break;
 
@@ -91,20 +144,46 @@ export class ThreeWayMergePanel {
 					sendState();
 					break;
 
+				case 'explainConflict': {
+					const regionId = Number(msg.regionId);
+					const target = regions.find(r => r.id === regionId);
+					if (!target) {
+						break;
+					}
+					try {
+						const explanation = await explainConflictWithAi(
+							relPath,
+							target.baseLines,
+							target.yoursLines,
+							target.theirsLines
+						);
+						panel.webview.postMessage({
+							type: 'conflictExplanation',
+							regionId,
+							explanation: explanation || 'AI explanation unavailable or cancelled.'
+						});
+					} catch (err) {
+						panel.webview.postMessage({
+							type: 'conflictExplanation',
+							regionId,
+							explanation: `Could not explain conflict: ${err instanceof Error ? err.message : String(err)}`
+						});
+					}
+					break;
+				}
+
 				case 'acceptAllYours':
-					await fs.writeFile(targetUri!.fsPath, yoursContent, 'utf8');
+					await fs.writeFile(currentUri.fsPath, yoursContent, 'utf8');
 					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
-					await this.scmProvider.refreshRepository(repo.rootPath);
 					vscode.window.showInformationMessage(`Accepted Yours (Local) for ${relPath} and marked resolved.`);
-					panel.dispose();
+					await advanceOrDispose(`Accepted Yours for ${relPath}`);
 					break;
 
 				case 'acceptAllTheirs':
-					await fs.writeFile(targetUri!.fsPath, theirsContent, 'utf8');
+					await fs.writeFile(currentUri.fsPath, theirsContent, 'utf8');
 					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
-					await this.scmProvider.refreshRepository(repo.rootPath);
 					vscode.window.showInformationMessage(`Accepted Theirs (Incoming) for ${relPath} and marked resolved.`);
-					panel.dispose();
+					await advanceOrDispose(`Accepted Theirs for ${relPath}`);
 					break;
 
 				case 'resolveRegion': {
@@ -133,11 +212,9 @@ export class ThreeWayMergePanel {
 					const finalContent = typeof msg.mergedText === 'string'
 						? msg.mergedText
 						: Diff3Engine.buildMergedContent(regions);
-					await fs.writeFile(targetUri!.fsPath, finalContent, 'utf8');
+					await fs.writeFile(currentUri.fsPath, finalContent, 'utf8');
 					await this.gitCli.stageFiles(repo.rootPath, [relPath]);
-					await this.scmProvider.refreshRepository(repo.rootPath);
-					vscode.window.setStatusBarMessage('$(check) Merge result saved and staged', 4000);
-					panel.dispose();
+					await advanceOrDispose('Merge result saved and staged');
 					break;
 				}
 			}
@@ -173,11 +250,15 @@ export class ThreeWayMergePanel {
 		border-bottom: 1px solid var(--vscode-panel-border, #333);
 		gap: 8px;
 		flex-wrap: wrap;
+		max-height: 35vh;
+		overflow: auto;
+		flex-shrink: 0;
 	}
 	.toolbar-group {
 		display: flex;
 		align-items: center;
 		gap: 6px;
+		flex-wrap: wrap;
 	}
 	button {
 		background: var(--vscode-button-background);
@@ -193,6 +274,64 @@ export class ThreeWayMergePanel {
 		background: var(--vscode-button-secondaryBackground);
 		color: var(--vscode-button-secondaryForeground);
 	}
+	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+	button:disabled { opacity: .55; cursor: default; }
+	.workspace-shell {
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+	.conflicts-sidebar {
+		width: 205px;
+		border-right: 1px solid var(--vscode-panel-border, #333);
+		background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+		display: none;
+		flex-direction: column;
+		overflow-y: auto;
+		flex-shrink: 0;
+	}
+	.conflicts-sidebar.visible { display: flex; }
+	.conflicts-sidebar-title {
+		padding: 6px 10px;
+		font-size: 11px;
+		font-weight: 700;
+		text-transform: uppercase;
+		opacity: 0.75;
+		border-bottom: 1px solid var(--vscode-panel-border, #333);
+	}
+	.conflict-file-item {
+		padding: 6px 10px;
+		font-size: 12px;
+		cursor: pointer;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		border-bottom: 1px solid rgba(128, 128, 128, 0.1);
+	}
+	.conflict-file-item:hover { background: var(--vscode-list-hoverBackground); }
+	.conflict-file-item.active {
+		background: var(--vscode-list-activeSelectionBackground);
+		color: var(--vscode-list-activeSelectionForeground);
+		font-weight: 600;
+	}
+	.merge-content {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		overflow: hidden;
+	}
+	.ai-explain-box {
+		display: none;
+		padding: 8px 12px;
+		background: var(--vscode-textCodeBlock-background, rgba(56, 139, 253, 0.12));
+		border-bottom: 1px solid var(--vscode-focusBorder, #388bfd);
+		font-size: 12px;
+		line-height: 1.45;
+		white-space: pre-wrap;
+	}
+	.ai-explain-box.visible { display: block; }
 	.panes-header {
 		display: grid;
 		grid-template-columns: 1fr 1.25fr 1fr;
@@ -251,38 +390,40 @@ export class ThreeWayMergePanel {
 		border-color: #2ea043;
 		background: rgba(46, 160, 67, 0.10);
 	}
+	.region-focused {
+		box-shadow: 0 0 0 2px var(--vscode-focusBorder, #388bfd);
+	}
 	.region-actions {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
 		margin-bottom: 4px;
 		font-size: 11px;
+		gap: 4px;
 	}
 	.mini-btn {
 		padding: 2px 6px;
 		font-size: 11px;
 	}
 	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
-	.toolbar-group, .header-bar { flex-wrap: wrap; }
-	.toolbar { max-height: 35vh; overflow: auto; flex-shrink: 0; }
-	button:disabled { opacity: .55; cursor: default; }
-	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
 	body[class*="high-contrast"] :is(button, select, input, textarea, .pane, .branch-tag) {
 		border: 1px solid var(--vscode-contrastBorder, currentColor);
 	}
 	@media (max-width: 760px) {
-		th:nth-child(n+5), td:nth-child(n+5) { display: none; }
-		th, td { padding: 5px; }
+		.conflicts-sidebar { width: 140px; }
 	}
 </style>
 </head>
 <body>
 	<div class="toolbar">
 		<div class="toolbar-group">
-			<strong>3-Pane Conflict Resolver: ${relPath}</strong>
+			<strong id="fileTitle">3-Pane Conflict Resolver: ${relPath}</strong>
 			<span id="conflictCounter" style="font-size:12px;opacity:0.85;"></span>
 		</div>
 		<div class="toolbar-group">
+			<button class="secondary" id="prevConflictBtn" title="Jump to previous unresolved conflict">▲ Prev</button>
+			<button class="secondary" id="nextConflictBtn" title="Jump to next unresolved conflict">▼ Next</button>
+			<button class="secondary" id="resetBaseBtn" title="Reset merge output to Base regions">↺ Reset Base</button>
 			<button id="magicWandBtn" title="Apply all non-conflicting changes from Left & Right onto Base">✨ Magic Wand (Apply Non-Conflicting)</button>
 			<button class="secondary" id="simpleResolveBtn" title="Auto-resolve whitespace-only conflicts">Resolve Simple Conflicts</button>
 			<button class="secondary" id="acceptYoursBtn">Accept All Yours</button>
@@ -291,18 +432,28 @@ export class ThreeWayMergePanel {
 		</div>
 	</div>
 
-	<div class="panes-header">
-		<div>Left: Yours (Local / HEAD) — Read Only</div>
-		<div>Center: Result (Editable Merged Output from Base)</div>
-		<div>Right: Theirs (Incoming / MERGE_HEAD) — Read Only</div>
-	</div>
+	<div class="workspace-shell">
+		<aside class="conflicts-sidebar" id="conflictsSidebar">
+			<div class="conflicts-sidebar-title" id="sidebarTitle">Conflicted Files</div>
+			<div id="conflictsList"></div>
+		</aside>
 
-	<div class="main-split">
-		<div class="pane" id="leftPane"></div>
-		<div class="pane" id="centerPane" style="padding:0;">
-			<textarea id="centerEditor" spellcheck="false"></textarea>
+		<div class="merge-content">
+			<div class="ai-explain-box" id="aiExplainBox"></div>
+			<div class="panes-header">
+				<div>Left: Yours (Local / HEAD) — Read Only</div>
+				<div>Center: Result (Editable Merged Output from Base)</div>
+				<div>Right: Theirs (Incoming / MERGE_HEAD) — Read Only</div>
+			</div>
+
+			<div class="main-split">
+				<div class="pane" id="leftPane"></div>
+				<div class="pane" id="centerPane" style="padding:0;">
+					<textarea id="centerEditor" spellcheck="false"></textarea>
+				</div>
+				<div class="pane" id="rightPane"></div>
+			</div>
 		</div>
-		<div class="pane" id="rightPane"></div>
 	</div>
 
 	<script nonce="${nonce}">
@@ -311,18 +462,22 @@ export class ThreeWayMergePanel {
 		const centerEditor = document.getElementById('centerEditor');
 		const rightPane = document.getElementById('rightPane');
 		const conflictCounter = document.getElementById('conflictCounter');
+		const aiExplainBox = document.getElementById('aiExplainBox');
 
 		let isSyncingScroll = false;
+		let conflictCursor = -1;
 		const apply = document.getElementById('applyBtn');
 		apply.disabled = true;
+
 		centerEditor.addEventListener('input', () => {
 			apply.disabled = false;
 			conflictCounter.textContent = 'Manual result · Review the full file before applying';
 			for (const button of document.querySelectorAll('[data-side], #magicWandBtn, #simpleResolveBtn')) {
 				button.disabled = true;
-				button.title = 'Manual edits are active. Reopen the merge editor to reset them.';
+				button.title = 'Manual edits are active. Click Reset Base to restore region controls.';
 			}
 		});
+
 		function syncScroll(source, targets) {
 			source.addEventListener('scroll', () => {
 				if (isSyncingScroll) return;
@@ -338,6 +493,24 @@ export class ThreeWayMergePanel {
 		syncScroll(centerEditor, [leftPane, rightPane]);
 		syncScroll(rightPane, [leftPane, centerEditor]);
 
+		function jumpConflict(delta) {
+			const cards = Array.from(leftPane.querySelectorAll('.region-conflict'));
+			if (!cards.length) return;
+			cards.forEach(c => c.classList.remove('region-focused'));
+			conflictCursor = (conflictCursor + delta + cards.length) % cards.length;
+			const target = cards[conflictCursor];
+			target.classList.add('region-focused');
+			target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		}
+
+		document.getElementById('prevConflictBtn').addEventListener('click', () => jumpConflict(-1));
+		document.getElementById('nextConflictBtn').addEventListener('click', () => jumpConflict(1));
+		document.getElementById('resetBaseBtn').addEventListener('click', () => {
+			aiExplainBox.classList.remove('visible');
+			document.getElementById('magicWandBtn').disabled = false;
+			document.getElementById('simpleResolveBtn').disabled = false;
+			vscode.postMessage({ type: 'resetToBase' });
+		});
 		document.getElementById('magicWandBtn').addEventListener('click', () => {
 			vscode.postMessage({ type: 'magicWand' });
 		});
@@ -354,9 +527,30 @@ export class ThreeWayMergePanel {
 			vscode.postMessage({ type: 'applyResult', mergedText: centerEditor.value });
 		});
 
+		function renderSidebar(files, activePath) {
+			const sidebar = document.getElementById('conflictsSidebar');
+			const listEl = document.getElementById('conflictsList');
+			if (!files || files.length <= 1) {
+				sidebar.classList.remove('visible');
+				return;
+			}
+			sidebar.classList.add('visible');
+			document.getElementById('sidebarTitle').textContent = 'Conflicted Files (' + files.length + ')';
+			listEl.replaceChildren();
+			for (const file of files) {
+				const item = document.createElement('div');
+				item.className = 'conflict-file-item' + (file === activePath ? ' active' : '');
+				item.textContent = file;
+				item.title = file;
+				item.onclick = () => vscode.postMessage({ type: 'switchFile', relativePath: file });
+				listEl.appendChild(item);
+			}
+		}
+
 		function renderRegions(regions) {
 			leftPane.innerHTML = '';
 			rightPane.innerHTML = '';
+			conflictCursor = -1;
 			let unresolvedConflicts = 0;
 			let pendingNonConflicting = 0;
 
@@ -373,8 +567,11 @@ export class ThreeWayMergePanel {
 				if (r.changeSource !== 'unchanged') {
 					const bar = document.createElement('div');
 					bar.className = 'region-actions';
+					const aiBtn = r.type === 'conflict' && !r.isResolved
+						? '<button class="mini-btn secondary" data-explain="' + r.id + '" title="Explain this conflict with a VS Code Language Model">✦ Explain</button> '
+						: '';
 					bar.innerHTML = '<span>#' + r.id + ' (' + (r.type === 'conflict' ? 'Conflict' : 'Delta') + ')</span>' +
-						'<div><button class="mini-btn" data-id="' + r.id + '" data-side="yours">Accept Left &gt;&gt;</button> ' +
+						'<div>' + aiBtn + '<button class="mini-btn" data-id="' + r.id + '" data-side="yours">Accept Left &gt;&gt;</button> ' +
 						'<button class="mini-btn secondary" data-id="' + r.id + '" data-side="ignore">✕</button></div>';
 					leftCard.appendChild(bar);
 				}
@@ -409,6 +606,19 @@ export class ThreeWayMergePanel {
 				});
 			});
 
+			document.querySelectorAll('button[data-explain]').forEach(btn => {
+				btn.addEventListener('click', () => {
+					aiExplainBox.textContent = 'Analyzing conflict #' + btn.getAttribute('data-explain') + '…';
+					aiExplainBox.classList.add('visible');
+					vscode.postMessage({
+						type: 'explainConflict',
+						regionId: btn.getAttribute('data-explain')
+					});
+				});
+			});
+
+			document.getElementById('magicWandBtn').disabled = false;
+			document.getElementById('simpleResolveBtn').disabled = false;
 			apply.disabled = unresolvedConflicts > 0 || pendingNonConflicting > 0;
 			apply.title = apply.disabled ? 'Resolve pending changes or edit the result first' : '';
 			conflictCounter.textContent =
@@ -419,8 +629,13 @@ export class ThreeWayMergePanel {
 		window.addEventListener('message', event => {
 			const msg = event.data;
 			if (msg.type === 'state') {
+				document.getElementById('fileTitle').textContent = '3-Pane Conflict Resolver: ' + msg.relativePath;
+				renderSidebar(msg.conflictedFiles, msg.relativePath);
 				centerEditor.value = msg.mergedText;
 				renderRegions(msg.regions);
+			} else if (msg.type === 'conflictExplanation') {
+				aiExplainBox.textContent = '✦ Conflict #' + msg.regionId + ' Explanation:\\n' + msg.explanation;
+				aiExplainBox.classList.add('visible');
 			}
 		});
 

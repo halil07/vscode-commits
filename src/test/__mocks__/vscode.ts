@@ -191,6 +191,60 @@ export enum ProgressLocation {
 	Notification = 15
 }
 
+export class CodeLens {
+	constructor(
+		public readonly range: Range,
+		public command?: { title: string; command: string; arguments?: unknown[] }
+	) {}
+}
+
+export class CodeActionKind {
+	public static readonly QuickFix = new CodeActionKind('quickfix');
+	public static readonly SourceOrganizeImports = new CodeActionKind('source.organizeImports');
+	constructor(public readonly value: string) {}
+}
+
+export class CodeAction {
+	public diagnostics?: Diagnostic[];
+	public edit?: WorkspaceEdit;
+	public command?: { title: string; command: string; arguments?: unknown[] };
+	constructor(
+		public readonly title: string,
+		public readonly kind?: CodeActionKind
+	) {}
+}
+
+export class Diagnostic {
+	public source?: string;
+	public code?: string | number;
+	constructor(
+		public readonly range: Range,
+		public readonly message: string,
+		public readonly severity: DiagnosticSeverity = DiagnosticSeverity.Error
+	) {}
+}
+
+export class WorkspaceEdit {
+	public readonly edits: { kind: 'set' | 'replace' | 'insert'; uri: Uri; args: unknown[] }[] = [];
+	public set(uri: Uri, edits: unknown[]): void {
+		this.edits.push({ kind: 'set', uri, args: edits });
+	}
+	public replace(uri: Uri, range: Range, newText: string): void {
+		this.edits.push({ kind: 'replace', uri, args: [range, newText] });
+	}
+	public insert(uri: Uri, position: Position, newText: string): void {
+		this.edits.push({ kind: 'insert', uri, args: [position, newText] });
+	}
+}
+
+export class LanguageModelTextPart {
+	constructor(public readonly value: string) {}
+}
+
+export class LanguageModelToolResult {
+	constructor(public readonly content: LanguageModelTextPart[]) {}
+}
+
 // Configurable Mock Store
 export const mockConfigStore = new Map<string, unknown>();
 
@@ -211,6 +265,8 @@ export const commands = {
 };
 
 export const env = {
+	language: 'en',
+	openExternal: vi.fn(async (_target: Uri) => true),
 	clipboard: {
 		writeText: vi.fn(async (_text: string) => undefined),
 		readText: vi.fn(async () => '')
@@ -260,7 +316,9 @@ export const window = {
 	createWebviewPanel: vi.fn((_viewType: string, _title: string, _column: unknown, _options?: unknown) => {
 		const msgEmitter = new EventEmitter<unknown>();
 		return {
-			reveal: vi.fn(), onDidDispose: vi.fn(),
+			title: _title,
+			reveal: vi.fn(),
+			onDidDispose: vi.fn(),
 			webview: {
 				cspSource: 'vscode-webview:',
 				html: '',
@@ -272,11 +330,25 @@ export const window = {
 			dispose: vi.fn()
 		};
 	}),
+	createTreeView: vi.fn((viewId: string, options?: unknown) => ({
+		viewId,
+		options,
+		badge: undefined as { value: number; tooltip: string } | undefined,
+		description: undefined as string | undefined,
+		dispose: vi.fn()
+	})),
+	registerWebviewPanelSerializer: vi.fn(() => ({ dispose: vi.fn() })),
+	registerCustomEditorProvider: vi.fn(() => ({ dispose: vi.fn() })),
+	registerTerminalLinkProvider: vi.fn(() => ({ dispose: vi.fn() })),
+	registerUriHandler: vi.fn(() => ({ dispose: vi.fn() })),
 	registerWebviewViewProvider: vi.fn(() => ({ dispose: vi.fn() })),
 	registerTreeDataProvider: vi.fn(() => ({ dispose: vi.fn() }))
 };
 
-export const lm = { selectChatModels: vi.fn(async () => [] as unknown[]) };
+export const lm = {
+	selectChatModels: vi.fn(async () => [] as unknown[]),
+	registerTool: vi.fn((_name: string, _tool: unknown) => ({ dispose: vi.fn() }))
+};
 export const LanguageModelChatMessage = { User: (text: string) => ({ text }) };
 
 export const workspace = {
@@ -290,6 +362,10 @@ export const workspace = {
 	] as { uri: Uri; name: string; index: number }[] | undefined,
 	onDidChangeWorkspaceFolders: new EventEmitter<unknown>().event,
 	onDidChangeConfiguration: new EventEmitter<{ affectsConfiguration: (s: string) => boolean }>().event,
+	onDidOpenTextDocument: new EventEmitter<unknown>().event,
+	onDidSaveTextDocument: new EventEmitter<unknown>().event,
+	onDidChangeTextDocument: new EventEmitter<unknown>().event,
+	applyEdit: vi.fn(async (_edit: WorkspaceEdit) => true),
 	getConfiguration: vi.fn((section?: string) => ({
 		get: vi.fn(<T>(key: string, defaultValue?: T): T => {
 			const fullKey = section ? `${section}.${key}` : key;
@@ -324,7 +400,7 @@ export const workspace = {
 			uri,
 			getText: (): string => 'line1\nline2\nTODO: fix this\n',
 			lineCount: 3,
-			lineAt: (line: number) => ({ text: ['line1', 'line2', 'TODO: fix this'][line] }),
+			lineAt: (line: number) => ({ text: ['line1', 'line2', 'TODO: fix this'][line] ?? '' }),
 			save: vi.fn(async () => true)
 		};
 	}),
@@ -333,7 +409,15 @@ export const workspace = {
 };
 
 export const languages = {
-	getDiagnostics: vi.fn((_uri?: Uri) => [] as { severity: DiagnosticSeverity; message: string; range: Range }[])
+	getDiagnostics: vi.fn((_uri?: Uri) => [] as { severity: DiagnosticSeverity; message: string; range: Range }[]),
+	createDiagnosticCollection: vi.fn(() => ({
+		set: vi.fn(),
+		delete: vi.fn(),
+		clear: vi.fn(),
+		dispose: vi.fn()
+	})),
+	registerCodeLensProvider: vi.fn(() => ({ dispose: vi.fn() })),
+	registerCodeActionsProvider: vi.fn(() => ({ dispose: vi.fn() }))
 };
 
 export const scm = {

@@ -145,6 +145,7 @@ export class CommitWorkflowService {
 			optimizeImports: config.get<boolean>('optimizeImports', false),
 			analyzeCode: config.get<boolean>('analyzeCode', true),
 			checkTodo: config.get<boolean>('checkTodo', true),
+			checkSecrets: config.get<boolean>('checkSecrets', true),
 			pushAfterCommit
 		};
 

@@ -12,15 +12,80 @@
     "ui",
     "workspace"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "History inspection works in Restricted Mode; running Git commands and background auto-fetch require a trusted workspace.",
+      "restrictedConfigurations": [
+        "commitPro.directoryMappings",
+        "commitPro.autoFetchIntervalMinutes"
+      ]
+    }
+  },
   "categories": [
     "SCM Providers",
     "Other"
   ],
   "activationEvents": [
-    "workspaceContains:.git"
+    "workspaceContains:.git",
+    "onWebviewPanel:commitPro.commitToolView",
+    "onWebviewPanel:commitPro.logView",
+    "onUri"
   ],
   "main": "./out/extension.js",
   "contributes": {
+    "colors": [
+      {
+        "id": "commitPro.blameTier0",
+        "description": "Git Blame age tier 0 (most recent commits)",
+        "defaults": {
+          "dark": "#2ea04333",
+          "light": "#2ea0432b",
+          "highContrast": "#2ea04355",
+          "highContrastLight": "#2ea04340"
+        }
+      },
+      {
+        "id": "commitPro.blameTier1",
+        "description": "Git Blame age tier 1 (recent commits)",
+        "defaults": {
+          "dark": "#388bfd2e",
+          "light": "#0969da24",
+          "highContrast": "#388bfd4d",
+          "highContrastLight": "#0969da38"
+        }
+      },
+      {
+        "id": "commitPro.blameTier2",
+        "description": "Git Blame age tier 2 (mid-age commits)",
+        "defaults": {
+          "dark": "#8b949e26",
+          "light": "#57606a1f",
+          "highContrast": "#8b949e44",
+          "highContrastLight": "#57606a33"
+        }
+      },
+      {
+        "id": "commitPro.blameTier3",
+        "description": "Git Blame age tier 3 (older commits)",
+        "defaults": {
+          "dark": "#6e76811f",
+          "light": "#57606a14",
+          "highContrast": "#6e768133",
+          "highContrastLight": "#57606a24"
+        }
+      },
+      {
+        "id": "commitPro.blameTier4",
+        "description": "Git Blame age tier 4 (oldest commits)",
+        "defaults": {
+          "dark": "#6e76810f",
+          "light": "#57606a0a",
+          "highContrast": "#6e768122",
+          "highContrastLight": "#57606a18"
+        }
+      }
+    ],
     "views": {
       "scm": [
         {
@@ -43,6 +108,128 @@
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "commitPro.shelfView",
+        "contents": "Save work-in-progress changes safely without committing.\n[Shelve Changes](command:commitPro.shelveChanges)\n[Stash Changes](command:commitPro.stashChanges)"
+      },
+      {
+        "view": "commitPro.worktreeView",
+        "contents": "Work on multiple branches side by side in isolated directories.\n[New Git Worktree](command:commitPro.createWorktree)"
+      },
+      {
+        "view": "commitPro.repositoryView",
+        "contents": "No Git repositories detected yet.\n[Initialize Git Repository](command:commitPro.initRepository)\n[Manage Directory Mappings](command:commitPro.manageDirectoryMappings)"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "commitPro.gettingStarted",
+        "title": "Get Started with CommitPro",
+        "description": "Master Changelists, visual DAG history, 3-Pane Conflict Resolution, and AI-assisted commits.",
+        "steps": [
+          {
+            "id": "commitPro.step.commit",
+            "title": "Open the Non-Modal Commit Editor (Alt+0)",
+            "description": "Stage files by Changelist or Git Index, use Conventional Commit chips, run offline Secret Scanning, and draft commit messages.\n[Open Commit Editor](command:commitPro.focusCommitWindow)"
+          },
+          {
+            "id": "commitPro.step.log",
+            "title": "Explore Visual DAG History & Reflog (Alt+9)",
+            "description": "Filter by branch, author, path, or Pickaxe diff (-S/-G), compare any two commits in Multi-Diff, and recover lost work from Reflog.\n[Open Commits Panel](command:commitPro.focusLogWindow)"
+          },
+          {
+            "id": "commitPro.step.branches",
+            "title": "Switch Branches with Smart Checkout & Tags",
+            "description": "Click the branch widget in the status bar to compare branches, manage tags, or auto-stash on dirty checkouts.\n[Open Branches Popup](command:commitPro.showBranchesPopup)"
+          },
+          {
+            "id": "commitPro.step.merge",
+            "title": "Resolve Conflicts in the 3-Pane Merge Editor",
+            "description": "Apply non-conflicting deltas with Magic Wand, navigate conflicts, or ask a language model to explain tricky merges.\n[Open 3-Pane Merge Editor](command:commitPro.openThreeWayMerge)"
+          }
+        ]
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "commitPro.rebaseTodoEditor",
+        "displayName": "CommitPro Visual Rebase Todo Editor",
+        "selector": [
+          {
+            "filenamePattern": "**/git-rebase-todo"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "commitPro_getRepoState",
+        "displayName": "CommitPro: Get Repository & Changelist State",
+        "modelDescription": "Returns a read-only JSON snapshot of the active Git repository, current branch, ahead/behind counts, in-progress operation state, CommitPro Changelists, and modified files.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "commitProState",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "commitPro_groupChangelist",
+        "displayName": "CommitPro: Group Files into Changelist",
+        "modelDescription": "Creates or selects a CommitPro Changelist and moves the specified relative file paths into it.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "commitProChangelist",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Changelist name (e.g., Feature-Auth or Bugfix-Parser)"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Repository-relative file paths to group into this changelist"
+            },
+            "comment": {
+              "type": "string",
+              "description": "Optional default commit message comment for this changelist"
+            }
+          },
+          "required": [
+            "name",
+            "files"
+          ]
+        }
+      },
+      {
+        "name": "commitPro_createSafetyShelf",
+        "displayName": "CommitPro: Create Safety Shelf Backup",
+        "modelDescription": "Saves a non-destructive .patch snapshot of current tracked changes into CommitPro Shelf without altering the working tree.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "commitProShelf",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Label for the safety shelf entry"
+            },
+            "files": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "Optional list of repository-relative file paths (defaults to all modified tracked files)"
+            }
+          }
+        }
+      }
+    ],
     "commands": [
       {
         "command": "commitPro.refresh",
@@ -141,12 +328,14 @@
       {
         "command": "commitPro.initRepository",
         "title": "Initialize Git Repository…",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(add)"
       },
       {
         "command": "commitPro.manageDirectoryMappings",
         "title": "Manage Directory Mappings…",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(folder-library)"
       },
       {
         "command": "commitPro.manageRemotes",
@@ -187,17 +376,20 @@
       {
         "command": "commitPro.stageResource",
         "title": "Stage File",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(plus)"
       },
       {
         "command": "commitPro.unstageResource",
         "title": "Unstage File",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(remove)"
       },
       {
         "command": "commitPro.rollbackResource",
         "title": "Roll Back File…",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(discard)"
       },
       {
         "command": "commitPro.rollbackSelectedLines",
@@ -210,6 +402,18 @@
         "category": "CommitPro"
       },
       {
+        "command": "commitPro.stageQuickDiffChange",
+        "title": "Stage Hunk (Quick Diff)",
+        "category": "CommitPro",
+        "icon": "$(plus)"
+      },
+      {
+        "command": "commitPro.revertQuickDiffChange",
+        "title": "Revert Hunk (Quick Diff)",
+        "category": "CommitPro",
+        "icon": "$(discard)"
+      },
+      {
         "command": "commitPro.openFileDiff",
         "title": "Show Working Tree Diff",
         "category": "CommitPro"
@@ -217,22 +421,56 @@
       {
         "command": "commitPro.shelveChanges",
         "title": "Shelve Changes…",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(archive)"
       },
       {
         "command": "commitPro.unshelveChanges",
         "title": "Unshelve Changes…",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "commitPro.deleteShelfEntry",
+        "title": "Delete Shelf Entry…",
+        "category": "CommitPro",
+        "icon": "$(trash)"
       },
       {
         "command": "commitPro.stashChanges",
         "title": "Stash Changes…",
-        "category": "CommitPro"
+        "category": "CommitPro",
+        "icon": "$(package)"
       },
       {
         "command": "commitPro.unstashChanges",
-        "title": "Apply Stash…",
-        "category": "CommitPro"
+        "title": "Pop Stash…",
+        "category": "CommitPro",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "commitPro.applyStash",
+        "title": "Apply Stash (Keep)…",
+        "category": "CommitPro",
+        "icon": "$(check)"
+      },
+      {
+        "command": "commitPro.dropStash",
+        "title": "Drop Stash…",
+        "category": "CommitPro",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "commitPro.branchFromStash",
+        "title": "Create Branch from Stash…",
+        "category": "CommitPro",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "commitPro.previewShelfOrStash",
+        "title": "Preview Shelf / Stash Changes…",
+        "category": "CommitPro",
+        "icon": "$(diff)"
       },
       {
         "command": "commitPro.openWorktree",
@@ -281,6 +519,33 @@
           "when": "gitOpenRepositoryCount != 0 || commitPro.hasRepository"
         }
       ],
+      "view/title": [
+        {
+          "command": "commitPro.shelveChanges",
+          "when": "view == commitPro.shelfView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "commitPro.stashChanges",
+          "when": "view == commitPro.shelfView",
+          "group": "navigation@2"
+        },
+        {
+          "command": "commitPro.createWorktree",
+          "when": "view == commitPro.worktreeView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "commitPro.refresh",
+          "when": "view == commitPro.repositoryView",
+          "group": "navigation@1"
+        },
+        {
+          "command": "commitPro.manageDirectoryMappings",
+          "when": "view == commitPro.repositoryView",
+          "group": "navigation@2"
+        }
+      ],
       "view/item/context": [
         {
           "command": "commitPro.openWorktree",
@@ -291,12 +556,79 @@
           "when": "view == commitPro.worktreeView && viewItem == worktreeItem"
         },
         {
+          "command": "commitPro.previewShelfOrStash",
+          "when": "view == commitPro.shelfView && (viewItem == shelfEntry || viewItem == stashEntry)",
+          "group": "inline@1"
+        },
+        {
           "command": "commitPro.unshelveChanges",
+          "when": "view == commitPro.shelfView && viewItem == shelfEntry",
+          "group": "inline@2"
+        },
+        {
+          "command": "commitPro.deleteShelfEntry",
           "when": "view == commitPro.shelfView && viewItem == shelfEntry"
+        },
+        {
+          "command": "commitPro.applyStash",
+          "when": "view == commitPro.shelfView && viewItem == stashEntry",
+          "group": "inline@2"
         },
         {
           "command": "commitPro.unstashChanges",
           "when": "view == commitPro.shelfView && viewItem == stashEntry"
+        },
+        {
+          "command": "commitPro.branchFromStash",
+          "when": "view == commitPro.shelfView && viewItem == stashEntry"
+        },
+        {
+          "command": "commitPro.dropStash",
+          "when": "view == commitPro.shelfView && viewItem == stashEntry"
+        }
+      ],
+      "scm/change/title": [
+        {
+          "command": "commitPro.stageQuickDiffChange",
+          "when": "originalResourceScheme == commitpro-orig",
+          "group": "navigation@1"
+        },
+        {
+          "command": "commitPro.revertQuickDiffChange",
+          "when": "originalResourceScheme == commitpro-orig",
+          "group": "navigation@2"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "command": "commitPro.moveToChangelist",
+          "when": "scmProvider == commitPro",
+          "group": "1_changelist@1"
+        },
+        {
+          "command": "commitPro.shelveChanges",
+          "when": "scmProvider == commitPro",
+          "group": "1_changelist@2"
+        },
+        {
+          "command": "commitPro.stageResource",
+          "when": "scmProvider == commitPro",
+          "group": "inline@1"
+        },
+        {
+          "command": "commitPro.unstageResource",
+          "when": "scmProvider == commitPro",
+          "group": "inline@2"
+        },
+        {
+          "command": "commitPro.rollbackResource",
+          "when": "scmProvider == commitPro",
+          "group": "inline@3"
+        },
+        {
+          "command": "commitPro.addToGitignore",
+          "when": "scmProvider == commitPro",
+          "group": "2_ignore@1"
         }
       ],
       "scm/title": [
@@ -387,6 +719,30 @@
             "default": "changelist",
             "description": "Commit selected working files or the Git staging index."
           },
+          "commitPro.draftStyle": {
+            "type": "string",
+            "enum": [
+              "subject",
+              "conventional",
+              "detailed"
+            ],
+            "default": "subject",
+            "description": "Style used by AI / local commit message drafting: single subject line, Conventional Commit, or subject + concise bulleted body."
+          },
+          "commitPro.inlineBlame.enabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Show subtle active-line Git Blame annotation with clickable commit hover actions."
+          },
+          "commitPro.shelfStorageLocation": {
+            "type": "string",
+            "enum": [
+              "workspace",
+              "extensionStorage"
+            ],
+            "default": "workspace",
+            "description": "Where CommitPro stores Patch Shelf files: inside workspace (.vscode/commit-pro/shelf) or in isolated VS Code extension storage."
+          },
           "commitPro.qualityGates.reformatCode": {
             "type": "boolean",
             "default": false,
@@ -406,6 +762,16 @@
             "type": "boolean",
             "default": true,
             "description": "Review TODO and FIXME markers before committing."
+          },
+          "commitPro.qualityGates.todoDiffOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "When enabled, scan only newly added diff lines for TODO/FIXME markers instead of the entire file."
+          },
+          "commitPro.qualityGates.checkSecrets": {
+            "type": "boolean",
+            "default": true,
+            "description": "Run offline pre-commit and live editor Secret Scanning for accidental API keys, tokens, and private keys."
           }
         }
       }

@@ -317,6 +317,16 @@ exports.run = async () => {
 		assert(!git('remote').includes('mirror'));
 		await interact('stashChanges', 'stash demo');
 		assert(git('stash', 'list').includes('stash demo'));
+		await interact('previewShelfOrStash', '');
+		await interact('applyStash', '');
+		assert(fs.readFileSync(file, 'utf8').includes('extra'));
+		await interact('dropStash', '', button('Drop Stash'));
+		await interact('stashChanges', 'stash branch demo');
+		await interact('branchFromStash', '', 'stash-branch');
+		assert.equal(git('branch', '--show-current'), 'stash-branch');
+		git('switch', 'topic');
+		git('branch', '-D', 'stash-branch');
+		await interact('stashChanges', 'stash pop demo');
 		await interact('unstashChanges', '');
 		assert(fs.readFileSync(file, 'utf8').includes('extra'));
 		await interact('shelveChanges', 'shelf demo', '');
@@ -324,6 +334,7 @@ exports.run = async () => {
 		await wait(550);
 		await interact('unshelveChanges', '');
 		assert(fs.readFileSync(file, 'utf8').includes('extra'));
+		await interact('deleteShelfEntry', '');
 		await command('unstageResource', { resourceUri: uri });
 		await command('stageResource', { resourceUri: uri });
 		assert(git('diff', '--cached').includes('+extra'));
@@ -374,6 +385,8 @@ exports.run = async () => {
 		editor.selection = new vscode.Selection(2, 0, 2, 3);
 		await command('rollbackSelectedLines');
 		assert.equal(editor.document.lineAt(2).text, 'three');
+		await command('stageQuickDiffChange', uri, [{ originalStartLineNumber: 1, originalEndLineNumber: 1, modifiedStartLineNumber: 1, modifiedEndLineNumber: 1 }], 0);
+		await command('revertQuickDiffChange', uri, [{ originalStartLineNumber: 3, originalEndLineNumber: 3, modifiedStartLineNumber: 3, modifiedEndLineNumber: 3 }], 0);
 		await command('toggleAnnotateBlame');
 		await command('toggleAnnotateBlame');
 		await command('showSelectionHistory');

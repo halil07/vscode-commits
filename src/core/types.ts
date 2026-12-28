@@ -90,7 +90,15 @@ export interface CommitOptions {
 	readonly optimizeImports: boolean;
 	readonly analyzeCode: boolean;
 	readonly checkTodo: boolean;
+	readonly checkSecrets?: boolean;
 	readonly pushAfterCommit?: boolean;
+}
+
+export interface SecretFinding {
+	readonly file: string;
+	readonly line: number;
+	readonly rule: string;
+	readonly preview: string;
 }
 
 export interface QualityGateResult {
@@ -98,6 +106,7 @@ export interface QualityGateResult {
 	readonly errors: string[];
 	readonly warnings: string[];
 	readonly todoItems: { file: string; line: number; text: string }[];
+	readonly secretFindings?: SecretFinding[];
 }
 
 export interface GitCommitLogEntry {
@@ -122,8 +131,41 @@ export interface GitLogFilter {
 	dateRange?: 'all' | 'today' | '7days' | '30days' | string;
 	pathFilter?: string;
 	searchPattern?: string;
+	searchMode?: 'message' | 'diff-string' | 'diff-regex';
 	isRegex?: boolean;
+	firstParent?: boolean;
+	noMerges?: boolean;
 	maxCount?: number;
+	skip?: number;
+}
+
+export type GitOperationKind = 'none' | 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect';
+
+export interface GitOperationState {
+	readonly kind: GitOperationKind;
+	readonly conflictCount: number;
+	readonly label: string;
+	readonly currentStep?: number;
+	readonly totalSteps?: number;
+	readonly bisectBad?: string;
+	readonly bisectGood?: string;
+}
+
+export interface GitReflogEntry {
+	readonly selector: string;
+	readonly hash: string;
+	readonly shortHash: string;
+	readonly action: string;
+	readonly subject: string;
+	readonly dateIso: string;
+	readonly author: string;
+}
+
+export interface GitTagInfo {
+	readonly name: string;
+	readonly hash: string;
+	readonly subject: string;
+	readonly isAnnotated: boolean;
 }
 
 export interface CommitFileDelta {

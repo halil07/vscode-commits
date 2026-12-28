@@ -1,14 +1,18 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs/promises';
-import { CommitOptions, QualityGateResult } from '../../core/types';
+import { GitCliService } from '../../core/gitCliService';
+import { CommitOptions, QualityGateResult, SecretFinding } from '../../core/types';
+import { extractAddedLinesFromDiff, scanContentForSecrets, scanLinesForSecrets, scanLinesForTodos } from './secretScanner';
 
 /**
- * FR-3.3: Pre-Commit AST & LSP Quality Gates Engine.
+ * FR-3.3: Pre-Commit AST, LSP, Diff-TODO & Offline Secret Quality Gates Engine.
  * Executes Reformat Code, Optimize Imports, Static Code Analysis (Diagnostics),
- * and TODO/FIXME verification on files targeted for commit.
+ * Offline Secret Scanning, and TODO/FIXME verification on files targeted for commit.
  */
 export class QualityGatesService {
+	constructor(private readonly gitCli?: GitCliService) {}
+
 	public async runPreCommitQualityGates(
 		repoRoot: string,
 		relativeFilePaths: string[],
@@ -17,6 +21,13 @@ export class QualityGatesService {
 		const errors: string[] = [];
 		const warnings: string[] = [];
 		const todoItems: { file: string; line: number; text: string }[] = [];
+		const secretFindings: SecretFinding[] = [];
+		const todoDiffOnly = vscode.workspace
+			.getConfiguration('commitPro.qualityGates')
+			.get<boolean>('todoDiffOnly', false);
+		const checkSecrets = options.checkSecrets ?? vscode.workspace
+			.getConfiguration('commitPro.qualityGates')
+			.get<boolean>('checkSecrets', true);
 
 		for (const relPath of relativeFilePaths) {
 			const fullPath = path.join(repoRoot, relPath);
@@ -48,22 +59,54 @@ export class QualityGatesService {
 				}
 			}
 
-			if (options.checkTodo) {
+			if (options.checkTodo || checkSecrets) {
 				try {
-					const content = await fs.readFile(fullPath, 'utf8');
-					const lines = content.split(/\r?\n/);
-					lines.forEach((lineText, idx) => {
-						if (/\b(TODO|FIXME)\b/i.test(lineText)) {
-							todoItems.push({
-								file: relPath,
-								line: idx + 1,
-								text: lineText.trim()
-							});
+					let diffAddedLines: ReturnType<typeof extractAddedLinesFromDiff> | undefined;
+					if (todoDiffOnly && this.gitCli) {
+						const diffText = await this.gitCli.getFileDiff(repoRoot, relPath, false);
+						if (diffText.trim()) {
+							diffAddedLines = extractAddedLinesFromDiff(diffText);
 						}
-					});
+					}
+
+					const content = diffAddedLines && !checkSecrets
+						? ''
+						: await fs.readFile(fullPath, 'utf8');
+
+					if (options.checkTodo) {
+						if (diffAddedLines) {
+							todoItems.push(...scanLinesForTodos(relPath, diffAddedLines));
+						} else {
+							const lines = content.split(/\r?\n/).map((text, idx) => ({ line: idx + 1, text }));
+							todoItems.push(...scanLinesForTodos(relPath, lines));
+						}
+					}
+
+					if (checkSecrets) {
+						const found = diffAddedLines
+							? scanLinesForSecrets(relPath, diffAddedLines)
+							: scanContentForSecrets(relPath, content);
+						secretFindings.push(...found);
+					}
 				} catch {
 					// Ignore binary or unreadable files
 				}
+			}
+		}
+
+		if (secretFindings.length > 0) {
+			const first = secretFindings[0];
+			const choice = await vscode.window.showWarningMessage(
+				`Secret Scanner detected ${secretFindings.length} potential credential(s) (e.g. ${first.rule} in ${first.file}:${first.line}). Commit anyway?`,
+				{ modal: true },
+				'Commit Anyway',
+				'Cancel'
+			);
+			if (choice !== 'Commit Anyway') {
+				return {
+					proceed: false,
+					summary: { passed: false, errors, warnings, todoItems, secretFindings }
+				};
 			}
 		}
 
@@ -77,7 +120,7 @@ export class QualityGatesService {
 			if (choice !== 'Commit Anyway') {
 				return {
 					proceed: false,
-					summary: { passed: false, errors, warnings, todoItems }
+					summary: { passed: false, errors, warnings, todoItems, secretFindings }
 				};
 			}
 		}
@@ -93,14 +136,14 @@ export class QualityGatesService {
 			if (choice !== 'Commit Anyway') {
 				return {
 					proceed: false,
-					summary: { passed: false, errors, warnings, todoItems }
+					summary: { passed: false, errors, warnings, todoItems, secretFindings }
 				};
 			}
 		}
 
 		return {
 			proceed: true,
-			summary: { passed: true, errors, warnings, todoItems }
+			summary: { passed: true, errors, warnings, todoItems, secretFindings }
 		};
 	}
 

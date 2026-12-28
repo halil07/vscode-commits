@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { GitCliService } from '../../core/gitCliService';
 import { GitBranchInfo } from '../../core/types';
 import { CommitProScmProvider } from '../changelist/scmProvider';
@@ -13,8 +14,9 @@ interface BranchQuickPickItem extends vscode.QuickPickItem {
 /**
  * Status Bar VCS Branch Widget & Hierarchical Branches Popup.
  * Tracks the 5 most recently checked-out branches and provides per-branch submenu actions:
- * Checkout, Checkout and Update, Compare with Current, Show Diff with Working Tree,
- * Rebase Current onto Selected, Merge into Current, Rename, and Safe Delete.
+ * Smart Checkout, Checkout and Update, Compare with Current (commits & native Multi-Diff),
+ * Show Diff with Working Tree (native Multi-Diff), Rebase Current onto Selected, Merge into Current,
+ * Tag Management, Rename, and Safe Delete.
  */
 export class BranchWidgetService implements vscode.Disposable {
 	private readonly statusBarItem: vscode.StatusBarItem;
@@ -88,6 +90,7 @@ export class BranchWidgetService implements vscode.Disposable {
 			{ label: '$(cloud-upload) Push... (Ctrl+Shift+K)', actionId: 'push', description: 'Preview & push outgoing commits' },
 			{ label: '$(sync) Fetch All Remotes', actionId: 'fetch', description: 'Update remote tracking branches' },
 			{ label: '$(add) New Branch...', actionId: 'newBranch', description: `Create branch from ${repo.currentBranch}` },
+			{ label: '$(tag) Manage Tags...', actionId: 'manageTags', description: 'Checkout, push, or delete Git tags' },
 			{ label: '$(EmptyWindow) New Worktree...', actionId: 'newWorktree', description: 'Create isolated Git Worktree' }
 		];
 
@@ -136,6 +139,9 @@ export class BranchWidgetService implements vscode.Disposable {
 				case 'newBranch':
 					await this.createNewBranchInteractive(repo.rootPath, repo.currentBranch);
 					break;
+				case 'manageTags':
+					await this.manageTagsInteractive(repo.rootPath);
+					break;
 				case 'newWorktree':
 					await vscode.commands.executeCommand('commitPro.createWorktree');
 					break;
@@ -174,11 +180,12 @@ export class BranchWidgetService implements vscode.Disposable {
 		selected: GitBranchInfo
 	): Promise<void> {
 		const actions: { label: string; id: string; description?: string }[] = [
-			{ label: '$(check) Checkout', id: 'checkout', description: `Switch to ${selected.name}` },
+			{ label: '$(check) Checkout', id: 'checkout', description: `Switch to ${selected.name} (Smart Checkout on dirty tree)` },
 			{ label: '$(cloud-download) Checkout and Update', id: 'checkoutAndUpdate', description: 'Checkout & pull latest changes from upstream' },
 			{ label: '$(add) New Branch from Selected...', id: 'newFromSelected', description: `Branch off ${selected.name}` },
-			{ label: '$(diff) Compare with Current', id: 'compareWithCurrent', description: `View commits between ${currentBranch} and ${selected.name}` },
-			{ label: '$(files) Show Diff with Working Tree', id: 'diffWorkingTree', description: `Diff uncommitted working tree against ${selected.name}` },
+			{ label: '$(diff) Compare Commits with Current', id: 'compareWithCurrent', description: `View commit log between ${currentBranch} and ${selected.name}` },
+			{ label: '$(diff-multiple) Compare Changed Files with Current', id: 'compareFilesWithCurrent', description: `Open multi-file diff (${selected.name} ↔ ${currentBranch})` },
+			{ label: '$(files) Show Diff with Working Tree', id: 'diffWorkingTree', description: `Open multi-file diff (${selected.name} ↔ Working Tree)` },
 			{ label: '$(git-pull-request) Rebase Current onto Selected', id: 'rebaseOnto', description: `git rebase ${selected.name}` },
 			{ label: '$(git-merge) Merge into Current', id: 'mergeIntoCurrent', description: `Merge ${selected.name} into ${currentBranch}` }
 		];
@@ -201,7 +208,7 @@ export class BranchWidgetService implements vscode.Disposable {
 			case 'checkout': {
 				const targetName = selected.isRemote ? selected.name.replace(/^[^/]+\//, '') : selected.name;
 				await this.repoManager.executeAcrossTargetRepositories(repoRoot, `Checkout ${targetName}`, async root => {
-					await this.gitCli.checkoutBranch(root, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
+					await this.smartCheckout(root, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
 				});
 				this.recordRecentBranch(repoRoot, targetName);
 				await this.scmProvider.refreshRepository(repoRoot);
@@ -210,7 +217,7 @@ export class BranchWidgetService implements vscode.Disposable {
 
 			case 'checkoutAndUpdate': {
 				const targetName = selected.isRemote ? selected.name.replace(/^[^/]+\//, '') : selected.name;
-				await this.gitCli.checkoutBranch(repoRoot, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
+				await this.smartCheckout(repoRoot, targetName, selected.isRemote, selected.isRemote ? selected.name : undefined);
 				await this.gitCli.updateProject(repoRoot, 'merge');
 				this.recordRecentBranch(repoRoot, targetName);
 				await this.scmProvider.refreshRepository(repoRoot);
@@ -226,7 +233,40 @@ export class BranchWidgetService implements vscode.Disposable {
 				await vscode.commands.executeCommand('commitPro.focusLogWindow', `${currentBranch}..${selected.name}`);
 				break;
 
+			case 'compareFilesWithCurrent': {
+				const files = await this.gitCli.getCommitRangeChangedFiles(repoRoot, selected.name, currentBranch).catch(() => []);
+				if (files.length === 0) {
+					vscode.window.showInformationMessage(`No file differences between '${selected.name}' and '${currentBranch}'.`);
+					break;
+				}
+				const resources = files.map(({ relativePath, oldRelativePath, status }) => [
+					vscode.Uri.file(path.join(repoRoot, relativePath)),
+					status === 'A' ? undefined : this.scmProvider.createRevisionUri(repoRoot, oldRelativePath ?? relativePath, selected.name),
+					status === 'D' ? undefined : this.scmProvider.createRevisionUri(repoRoot, relativePath, currentBranch)
+				]);
+				await vscode.commands.executeCommand(
+					'vscode.changes',
+					`Compare ${selected.name} ↔ ${currentBranch} (${files.length} files)`,
+					resources
+				);
+				break;
+			}
+
 			case 'diffWorkingTree': {
+				const files = await this.gitCli.getWorkingTreeDiffFiles(repoRoot, selected.name).catch(() => []);
+				if (files.length > 0) {
+					const resources = files.map(({ relativePath, oldRelativePath, status }) => [
+						vscode.Uri.file(path.join(repoRoot, relativePath)),
+						status === 'A' ? undefined : this.scmProvider.createRevisionUri(repoRoot, oldRelativePath ?? relativePath, selected.name),
+						status === 'D' ? undefined : vscode.Uri.file(path.join(repoRoot, relativePath))
+					]);
+					await vscode.commands.executeCommand(
+						'vscode.changes',
+						`Diff ${selected.name} ↔ Working Tree (${files.length} files)`,
+						resources
+					);
+					break;
+				}
 				const { stdout } = await this.gitCli.execGit(repoRoot, ['diff', '--stat', selected.name], { allowNonZeroExit: true });
 				vscode.window.showInformationMessage(
 					stdout.trim()
@@ -282,6 +322,84 @@ export class BranchWidgetService implements vscode.Disposable {
 				}
 				break;
 			}
+		}
+	}
+
+	private async smartCheckout(
+		repoRoot: string,
+		branchName: string,
+		createNew: boolean,
+		startPoint?: string
+	): Promise<void> {
+		try {
+			await this.gitCli.checkoutBranch(repoRoot, branchName, createNew, startPoint);
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			const isDirtyCheckout = /local changes|overwritten by checkout|stash them/i.test(msg);
+			if (!isDirtyCheckout) {
+				throw err;
+			}
+			const choice = await vscode.window.showWarningMessage(
+				`Checkout of '${branchName}' was blocked by uncommitted local changes. Use Smart Checkout (auto-stash, switch, then pop)?`,
+				'Smart Checkout',
+				'Cancel'
+			);
+			if (choice !== 'Smart Checkout') {
+				return;
+			}
+			await this.gitCli.createStash(repoRoot, `CommitPro Smart Checkout → ${branchName}`);
+			await this.gitCli.checkoutBranch(repoRoot, branchName, createNew, startPoint);
+			try {
+				await this.gitCli.popStash(repoRoot, 'stash@{0}');
+				vscode.window.showInformationMessage(`Smart Checkout switched to '${branchName}' and restored stashed changes.`);
+			} catch {
+				await this.scmProvider.refreshRepository(repoRoot);
+				await this.handlePotentialConflicts(repoRoot, 1, `Smart Checkout restore onto ${branchName}`);
+			}
+		}
+	}
+
+	private async manageTagsInteractive(repoRoot: string): Promise<void> {
+		const tags = await this.gitCli.listTags(repoRoot);
+		if (tags.length === 0) {
+			vscode.window.showInformationMessage('No Git tags found in this repository.');
+			return;
+		}
+		const pickedTag = await vscode.window.showQuickPick(
+			tags.map(t => ({
+				label: `$(tag) ${t.name}`,
+				description: `${t.hash}${t.isAnnotated ? ' (annotated)' : ''}`,
+				detail: t.subject,
+				tag: t
+			})),
+			{ placeHolder: 'Select a Git tag to manage' }
+		);
+		if (!pickedTag) {
+			return;
+		}
+		const action = await vscode.window.showQuickPick(
+			[
+				{ label: '$(check) Checkout Tag (Detached HEAD)', id: 'checkout' },
+				{ label: '$(cloud-upload) Push Tag to origin', id: 'push' },
+				{ label: '$(trash) Delete Local Tag', id: 'deleteLocal' },
+				{ label: '$(trash) Delete Local & Remote Tag (origin)', id: 'deleteBoth' }
+			],
+			{ placeHolder: `Tag '${pickedTag.tag.name}' Actions` }
+		);
+		if (!action) {
+			return;
+		}
+		if (action.id === 'checkout') {
+			await this.gitCli.checkoutBranch(repoRoot, pickedTag.tag.name, false);
+			await this.scmProvider.refreshRepository(repoRoot);
+			vscode.window.showInformationMessage(`Checked out tag '${pickedTag.tag.name}'.`);
+		} else if (action.id === 'push') {
+			await this.gitCli.pushTag(repoRoot, pickedTag.tag.name);
+			vscode.window.showInformationMessage(`Pushed tag '${pickedTag.tag.name}' to origin.`);
+		} else if (action.id === 'deleteLocal' || action.id === 'deleteBoth') {
+			await this.gitCli.deleteTag(repoRoot, pickedTag.tag.name, action.id === 'deleteBoth');
+			await this.scmProvider.refreshRepository(repoRoot);
+			vscode.window.showInformationMessage(`Deleted tag '${pickedTag.tag.name}'.`);
 		}
 	}
 

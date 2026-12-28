@@ -164,21 +164,61 @@ export class Diff3Engine {
 		startY: number,
 		startT: number
 	): { nextBase: number; nextYours: number; nextTheirs: number } {
-		const maxLookahead = 60;
-		for (let offsetB = 0; offsetB < maxLookahead && startB + offsetB < baseLines.length; offsetB++) {
-			const candidate = baseLines[startB + offsetB];
-			if (!candidate.trim()) {
+		const maxLookahead = 400;
+		const bEnd = Math.min(baseLines.length, startB + maxLookahead);
+		const yEnd = Math.min(yoursLines.length, startY + maxLookahead);
+		const tEnd = Math.min(theirsLines.length, startT + maxLookahead);
+
+		const yIndex = new Map<string, number>();
+		for (let i = startY; i < yEnd; i++) {
+			const line = yoursLines[i];
+			if (!yIndex.has(line)) {
+				yIndex.set(line, i);
+			}
+		}
+
+		const tIndex = new Map<string, number>();
+		for (let i = startT; i < tEnd; i++) {
+			const line = theirsLines[i];
+			if (!tIndex.has(line)) {
+				tIndex.set(line, i);
+			}
+		}
+
+		let best: { nextBase: number; nextYours: number; nextTheirs: number; score: number } | undefined;
+		let bestBlank: { nextBase: number; nextYours: number; nextTheirs: number; score: number } | undefined;
+
+		for (let b = startB; b < bEnd; b++) {
+			const candidate = baseLines[b];
+			const yIdx = yIndex.get(candidate);
+			if (yIdx === undefined) {
 				continue;
 			}
-			const yIdx = this.indexOfWithin(yoursLines, candidate, startY, maxLookahead);
-			const tIdx = this.indexOfWithin(theirsLines, candidate, startT, maxLookahead);
-			if (yIdx !== -1 && tIdx !== -1 && (offsetB > 0 || yIdx > startY || tIdx > startT)) {
-				return {
-					nextBase: startB + offsetB,
-					nextYours: yIdx,
-					nextTheirs: tIdx
-				};
+			const tIdx = tIndex.get(candidate);
+			if (tIdx === undefined) {
+				continue;
 			}
+			if (b === startB && yIdx === startY && tIdx === startT) {
+				continue;
+			}
+			const score = (b - startB) + (yIdx - startY) + (tIdx - startT);
+			if (candidate.trim()) {
+				if (!best || score < best.score) {
+					best = { nextBase: b, nextYours: yIdx, nextTheirs: tIdx, score };
+				}
+				if (score <= 3) {
+					break;
+				}
+			} else if (!bestBlank || score < bestBlank.score) {
+				bestBlank = { nextBase: b, nextYours: yIdx, nextTheirs: tIdx, score };
+			}
+		}
+
+		if (best) {
+			return { nextBase: best.nextBase, nextYours: best.nextYours, nextTheirs: best.nextTheirs };
+		}
+		if (bestBlank) {
+			return { nextBase: bestBlank.nextBase, nextYours: bestBlank.nextYours, nextTheirs: bestBlank.nextTheirs };
 		}
 
 		return {
@@ -186,15 +226,5 @@ export class Diff3Engine {
 			nextYours: yoursLines.length,
 			nextTheirs: theirsLines.length
 		};
-	}
-
-	private static indexOfWithin(arr: string[], target: string, fromIndex: number, limit: number): number {
-		const max = Math.min(arr.length, fromIndex + limit);
-		for (let i = fromIndex; i < max; i++) {
-			if (arr[i] === target) {
-				return i;
-			}
-		}
-		return -1;
 	}
 }

@@ -211,7 +211,7 @@ describe('RepositoryManager, WorktreeProvider & Full Extension Command Suite', (
 		}
 		expect(contributes.views['commit-pro-panel']).toBeUndefined();
 		for (const view of contributes.views.scm) {
-			expect(vscode.window.registerTreeDataProvider).toHaveBeenCalledWith(view.id, expect.anything());
+			expect(vscode.window.createTreeView).toHaveBeenCalledWith(view.id, expect.anything());
 		}
 		expect(contributes.keybindings).toContainEqual(expect.objectContaining({
 			command: 'commitPro.focusCommitWindow', key: 'alt+0'

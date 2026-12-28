@@ -9,6 +9,7 @@ import { RepositoryManager } from '../repository/repositoryManager';
  */
 export class ProtectedBranchGuard implements vscode.Disposable {
 	private autoFetchTimer?: NodeJS.Timeout;
+	private readonly configSubscription: vscode.Disposable;
 
 	constructor(
 		private readonly gitCli: GitCliService,
@@ -16,6 +17,11 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		private readonly scmProvider: CommitProScmProvider
 	) {
 		this.setupAutoFetchTimer();
+		this.configSubscription = vscode.workspace.onDidChangeConfiguration(e => {
+			if (e.affectsConfiguration('commitPro.autoFetchIntervalMinutes')) {
+				this.setupAutoFetchTimer();
+			}
+		});
 	}
 
 	public getProtectedPatterns(): string[] {
@@ -123,6 +129,23 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 			return;
 		}
 
+		const remotes = await this.gitCli.getRemotes(repo.rootPath).catch(() => []);
+		let targetRemote = remotes[0]?.name ?? 'origin';
+		if (remotes.length > 1) {
+			const remotePick = await vscode.window.showQuickPick(
+				remotes.map(r => ({
+					label: `$(cloud) ${r.name}`,
+					description: r.pushUrl || r.fetchUrl,
+					remoteName: r.name
+				})),
+				{ placeHolder: `Select target remote for pushing '${repo.currentBranch}'` }
+			);
+			if (!remotePick) {
+				return;
+			}
+			targetRemote = remotePick.remoteName;
+		}
+
 		const isProtected = this.isBranchProtected(repo.currentBranch);
 		const outgoingRange = repo.upstreamBranch ? `${repo.upstreamBranch}..HEAD` : 'HEAD';
 		const outgoingCommits = await this.gitCli.getCommitLog(repo.rootPath, {
@@ -142,7 +165,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 			detail?: string;
 		}[] = [
 			{
-				label: `$(cloud-upload) Push (${repo.currentBranch} → origin/${repo.currentBranch})`,
+				label: `$(cloud-upload) Push (${repo.currentBranch} → ${targetRemote}/${repo.currentBranch})`,
 				id: 'push',
 				description: previewSummary,
 				detail: upToCommitSha ? `Push all commits up to ${upToCommitSha.slice(0, 7)}` : undefined
@@ -174,7 +197,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		}
 
 		const choice = await vscode.window.showQuickPick(options, {
-			placeHolder: `Push Commits from ${repo.name} (${repo.currentBranch})`
+			placeHolder: `Push Commits from ${repo.name} (${repo.currentBranch} → ${targetRemote})`
 		});
 		if (!choice) {
 			return;
@@ -188,7 +211,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		}
 
 		await this.gitCli.push(repo.rootPath, {
-			remote: 'origin',
+			remote: targetRemote,
 			branch: repo.currentBranch,
 			upToCommitSha,
 			forceWithLease: choice.id === 'forceWithLease',
@@ -197,10 +220,14 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		});
 
 		await this.scmProvider.refreshRepository(repo.rootPath);
-		vscode.window.showInformationMessage(`Pushed '${repo.currentBranch}' to origin.`);
+		vscode.window.showInformationMessage(`Pushed '${repo.currentBranch}' to ${targetRemote}.`);
 	}
 
 	private setupAutoFetchTimer(): void {
+		if (this.autoFetchTimer) {
+			clearInterval(this.autoFetchTimer);
+			this.autoFetchTimer = undefined;
+		}
 		const minutes = vscode.workspace
 			.getConfiguration('commitPro')
 			.get<number>('autoFetchIntervalMinutes', 20);
@@ -224,6 +251,8 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 	public dispose(): void {
 		if (this.autoFetchTimer) {
 			clearInterval(this.autoFetchTimer);
+			this.autoFetchTimer = undefined;
 		}
+		this.configSubscription.dispose();
 	}
 }

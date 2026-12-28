@@ -15,7 +15,9 @@ export class GitCommandsPanel {
 		private readonly repositories: RepositoryManager,
 		private readonly scm: CommitProScmProvider,
 		private readonly guard: ProtectedBranchGuard
-	) {}
+	) {
+		this.context.globalState?.setKeysForSync?.(['gitPins']);
+	}
 
 	public async open(): Promise<void> {
 		const root =
