@@ -15,6 +15,8 @@ Durum çubuğundaki **Commits** düğmesine tıklayın veya **Alt+9** ile geçmi
 
 Daha fazla alan için **Ctrl+B** (macOS’ta **Cmd+B**) ile birincil kenar çubuğunu gizleyebilirsiniz. Tüm komutlara **Ctrl+Shift+P** (macOS’ta **Cmd+Shift+P**) ile açılan komut paletine `CommitPro` yazarak ulaşabilirsiniz.
 
+Birden fazla depo varsa **Commit** panelinin üstündeki listeden depoyu seçin. Dosyaları düz liste veya klasör ağacı halinde görüntüleyebilirsiniz. Mesaj taslakları için `commitPro.draftStyle` ayarında kısa başlık (`subject`), Conventional Commit (`conventional`) veya açıklamalı mesaj (`detailed`) seçin.
+
 ## Git komutlarını keşfedin
 
 **Commit** veya **Commits** sekmesindeki **Git commands** düğmesine tıklayın. Komut paletinden **CommitPro: Browse Git Commands…** ile de açabilirsiniz.
@@ -67,11 +69,14 @@ Modu değiştirmek için **Commit → Changes** yanındaki **Changelist ⇄** ve
 ## Commit öncesi ve sonrası
 
 - **Commit options** bölümünde yazar bilgisi, Sign-off, GPG imzası ve Git hook seçeneklerini bulabilirsiniz. Sign-off mesaja bir satır ekler. GPG imzası için Git’in kullanabildiği bir imzalama anahtarı gerekir.
-- **Pre-commit checks** bölümünde biçimlendirme, import düzenleme, hata analizi ve TODO/FIXME taramasını seçebilirsiniz. Biçimlendirme ve import düzenleme, dil desteği varsa çalışma dosyalarını değiştirir. Index modunda bu iki işlem kapalıdır. Hata analizi ve TODO taraması çalışma dosyalarını inceler.
+- **Pre-commit checks** bölümünde biçimlendirme, import düzenleme, hata analizi ve TODO/FIXME taramasını seçebilirsiniz. Index modunda biçimlendirme ve import düzenleme kapalıdır. Hata analizi VS Code tanılarını kullanır. TODO ve gizli bilgi taramaları Index modunda stage edilmiş içeriği, Changelist modunda çalışma dosyalarını okur.
+- **Secret Scanner** olası erişim anahtarlarını yerelde arar. Editördeki uyarılar yazarken güncellenir. Commit öncesinde uyarı alırsanız içeriği gözden geçirin. `commitPro.qualityGates.checkSecrets` varsayılan olarak açıktır. `commitPro.qualityGates.todoDiffOnly` yalnızca TODO/FIXME taramasını eklenen satırlarla sınırlar.
 - **Use last message** önceki mesajı kutuya getirir. **Amend** son commit’i değiştirir. Yalnızca mesajı düzeltmek için Changelist modunda tüm dosya seçimlerini kaldırın, Amend’i işaretleyin ve yeni mesajı yazın.
 - **Undo Last Commit** son commit’i geri alır, değişiklikleri staging alanında bırakır. Paylaşılmış geçmişi değiştirmeden bir commit’in etkisini geri almak için geçmişte **Revert Commit** kullanın.
 
 ## Bir değişikliğin izini sürün
+
+**Reflog** sekmesinde önceki HEAD konumlarını görebilir, **+Branch** ile bir kayıttan yeni dal oluşturabilirsiniz. Değişikliğin nerede yapıldığını bulmak için metin sayısındaki değişimi (`-S`) veya değişen satırlardaki düzenli ifadeyi (`-G`) arayın. **Bisect** ile hatalı ve çalışan sürümler arasındaki commit’leri sınayabilirsiniz. Etkin satırın yazarını gizlemek için `commitPro.inlineBlame.enabled` ayarını kapatın.
 
 **Alt+9 → Commits** görünümünde dal, mesaj, yazar, tarih veya dosya yolu ile arama yapın. Düzenli ifade için `.*` düğmesini açın. **Clear** filtreleri temizler. Bir satır seçtiğinizde sağ tarafta mesajı ve değişen dosyaları görürsünüz. Ayracı sürükleyerek alanı genişletebilirsiniz.
 
@@ -85,7 +90,9 @@ Bir commit’e sağ tıklayıp **Değişiklikleri Göster** (Show Changes) seçe
 
 Durum çubuğundaki dal adına tıklayın. **↓** alınacak, **↑** gönderilecek commit sayısını gösterir. **Fetch** uzak bilgileri yeniler. **Update Project** ile gelen değişiklikleri merge veya rebase kullanarak birleştirebilirsiniz. **Reset** yerel değişiklikleri ve gönderilmemiş commit’leri kaybettirebilir.
 
-Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içindeki eşzamanlı dal yönetimini kontrol edin. Açıkken bazı dal ve güncelleme işlemleri tüm kayıtlı depolara uygulanır. **Repositories & Submodules** bölümünden depoları, uzak bağlantıları ve alt modülleri inceleyebilirsiniz. Push varsayılan olarak `origin` kullanır.
+Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içindeki eşzamanlı dal yönetimini kontrol edin. Açıkken bazı dal ve güncelleme işlemleri tüm kayıtlı depolara uygulanır. **Repositories & Submodules** bölümünden depoları, uzak bağlantıları ve alt modülleri inceleyebilirsiniz.
+
+Birden fazla uzak bağlantı varsa **Push** ekranında hedefleri işaretleyin. Hedef adlarını kontrol edip gönderim türünü seçin. Gönderimler sırayla yapılır. Bir hedefte hata olursa işlem durur ve önceki başarılı gönderimler korunur. Çoklu gönderim dalın takip ettiği uzak dalı değiştirmez.
 
 **Çakışma olduğunda** dosyayı açıp **Resolve Conflicts in 3-Pane Merge Editor…** komutunu çalıştırın. Sol tarafta yerel, sağ tarafta gelen sürüm, ortada kaydedilecek sonuç görünür. Önce **Magic Wand** ile çakışmayan değişiklikleri uygulayın. Sonra her bölge için bir tarafı veya ikisini seçin. Elle düzenlemelerinizi en son yapın. Sonucu inceleyip **Apply Changes & Mark Resolved** ile stage edin. Tüm çakışmalar çözüldüğünde merge commit’ini Git Index modunda tamamlayın.
 
@@ -96,8 +103,10 @@ Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içind
 | Araç | Ne zaman kullanılır? |
 | --- | --- |
 | **Shelve Changes…** | Aktif listedeki takip edilen dosyaları yama olarak saklamak için. Yamalar `.vscode/commit-pro/shelf/` altında tutulur. Özel içerik varsa bu klasörü paylaşmayın. **Unshelve Changes…** ile geri uygulayın. |
-| **Stash Changes…** | Değişiklikleri Git stash’e almak için. **Apply Stash…** başarılı olursa ilgili kaydı stash listesinden kaldırır. |
+| **Stash Changes…** | Değişiklikleri Git stash’e almak için. **Apply Stash (Keep)…** kaydı korur. **Pop Stash…** başarıyla uyguladığı kaydı kaldırır. **Create Branch from Stash…** ile ayrı bir dal açabilirsiniz. |
 | **New Git Worktree…** | Başka bir dalı ayrı bir klasörde açmak için. `.env.local` ve `.worktreeinclude` dosyasında listelenen dosyalar yeni klasöre kopyalanabilir. |
+
+`commitPro.shelfStorageLocation` ayarını `extensionStorage` yaparak yeni yamaları VS Code’un çalışma alanına özel eklenti deposunda saklayabilirsiniz. VS Code sürümünüz Timeline sağlayıcısını desteklemiyorsa **Shelf & Stashes** görünümünden kayıtları açabilirsiniz.
 
 ## Sık karşılaşılan durumlar
 
@@ -106,4 +115,4 @@ Birden fazla depoyla çalışıyorsanız **Manage Directory Mappings…** içind
 - **Gönderim başarısız.** **Alt+9** ile son commit’i kontrol edin. Yerelde görünüyorsa uzak bağlantıyı ve erişiminizi düzeltip yalnızca **Push** işlemini tekrarlayın.
 - **Bir işlem korumalı dalda engellendi.** Varsayılan koruma listesi `main`, `master` ve `release/*` dallarını içerir. Değişikliğiniz için yeni bir dal açabilirsiniz.
 
-VS Code ayarlarında `@ext:HalilCeyhan.commit-pro` aramasıyla varsayılan modu, kontrolleri, korumalı dalları ve otomatik fetch aralığını düzenleyebilirsiniz. Otomatik fetch’i kapatmak için aralığı `0` yapın.
+VS Code ayarlarında `@ext:HalilCeyhan.commit-pro` aramasıyla varsayılan modu, kontrolleri, korumalı dalları ve otomatik fetch aralığını düzenleyebilirsiniz. Otomatik fetch’i kapatmak için aralığı `0` yapın. Kısıtlı modda otomatik fetch çalışmaz. Çalışma alanına güven verdiğinizde zamanlayıcı ayarladığınız aralıkla başlar.

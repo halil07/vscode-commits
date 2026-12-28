@@ -193,6 +193,58 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 		expect(todos[0].line).toBe(11);
 	});
 
+	it('starts auto-fetch only after workspace trust is granted and stops it on disposal', async () => {
+		vi.useFakeTimers();
+		const trust = new vscode.EventEmitter<void>();
+		const listener = vi.spyOn(vscode.workspace, 'onDidGrantWorkspaceTrust').mockImplementation(trust.event);
+		const workspace = vscode.workspace as { isTrusted: boolean };
+		workspace.isTrusted = false;
+		mockConfigStore.set('commitPro.autoFetchIntervalMinutes', 1);
+		const fetch = vi.spyOn(gitCli, 'fetchAll').mockResolvedValue(undefined);
+		const guard = new ProtectedBranchGuard(gitCli, repoManager, scmProvider);
+		try {
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(fetch).not.toHaveBeenCalled();
+			workspace.isTrusted = true;
+			trust.fire();
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(fetch).toHaveBeenCalledTimes(2);
+			guard.dispose();
+			await vi.advanceTimersByTimeAsync(60000);
+			expect(fetch).toHaveBeenCalledTimes(2);
+		} finally {
+			workspace.isTrusted = true;
+			mockConfigStore.delete('commitPro.autoFetchIntervalMinutes');
+			guard.dispose();
+			listener.mockRestore();
+			trust.dispose();
+			vi.useRealTimers();
+		}
+	});
+
+	it('pushes to two selected local remotes without changing branch tracking', async () => {
+		const tmp = createTempRepo();
+		try {
+			const targets = ['first', 'second'];
+			for (const name of targets) {
+				tmp.git('init', '--bare', name);
+				tmp.git('remote', 'add', name, path.join(tmp.dir, name));
+			}
+			const repo = { ...repoManager.getRepositories()[0], rootPath: tmp.dir, currentBranch: 'main' };
+			vi.mocked(repoManager.getActiveRepository).mockReturnValueOnce(repo);
+			vi.mocked(vscode.window.showQuickPick)
+				.mockResolvedValueOnce(targets.map(remoteName => ({ remoteName })) as unknown as vscode.QuickPickItem)
+				.mockResolvedValueOnce({ label: 'Push', id: 'push' } as unknown as vscode.QuickPickItem);
+			await protectedGuard.pushInteractive();
+			for (const name of targets) {
+				expect(tmp.git('-C', name, 'rev-parse', 'refs/heads/main')).toBe(tmp.git('rev-parse', 'HEAD'));
+			}
+			expect(tmp.git('for-each-ref', '--format=%(upstream)', 'refs/heads/main')).toBe('');
+		} finally {
+			tmp.cleanup();
+		}
+	});
+
 	it('runs QualityGatesService with offline Secret Scanner and diff-only TODO mode on real temp files', async () => {
 		const tmp = createTempRepo();
 		try {
@@ -236,7 +288,18 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 			});
 			expect(res.proceed).toBe(true);
 			expect(res.summary.todoItems).toHaveLength(0);
+			tmp.git('add', 'secret.ts');
+			fsSync.writeFileSync(filePath, 'clean working copy\n');
+			vi.mocked(vscode.window.showWarningMessage).mockResolvedValueOnce(undefined);
+			const staged = await qualityGates.runPreCommitQualityGates(tmp.dir, ['secret.ts'], {
+				message: 'check index', amend: false, signOff: false, gpgSign: false, runGitHooks: true,
+				reformatCode: false, optimizeImports: false, analyzeCode: false, checkTodo: true, checkSecrets: true
+			}, true);
+			expect(staged.proceed).toBe(false);
+			expect(staged.summary.secretFindings).toHaveLength(1);
+			expect(staged.summary.todoItems).toHaveLength(1);
 		} finally {
+			mockConfigStore.delete('commitPro.qualityGates.todoDiffOnly');
 			tmp.cleanup();
 		}
 	});
@@ -583,10 +646,12 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 		vi.spyOn(gitCli, 'getCommitLog').mockResolvedValue([]);
 		vi.spyOn(gitCli, 'push').mockResolvedValue(undefined);
 		vi.mocked(vscode.window.showQuickPick)
-			.mockResolvedValueOnce({ label: 'upstream', remoteName: 'upstream' } as unknown as vscode.QuickPickItem)
+			.mockResolvedValueOnce([{ remoteName: 'origin' }, { remoteName: 'upstream' }] as unknown as vscode.QuickPickItem)
 			.mockResolvedValueOnce({ label: 'Push', id: 'push' } as unknown as vscode.QuickPickItem);
 		await protectedGuard.pushInteractive('/repo');
-		expect(gitCli.push).toHaveBeenCalledWith('/repo', expect.objectContaining({ remote: 'upstream' }));
+		expect(gitCli.push).toHaveBeenCalledTimes(2);
+		expect(gitCli.push).toHaveBeenNthCalledWith(1, '/repo', expect.objectContaining({ remote: 'origin', setUpstream: false }));
+		expect(gitCli.push).toHaveBeenNthCalledWith(2, '/repo', expect.objectContaining({ remote: 'upstream', setUpstream: false }));
 
 		// 2. BranchWidgetService Smart Checkout + Compare Files + Manage Tags
 		const br = {
@@ -829,7 +894,7 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 		// 7. Optional Timeline Provider (runtime feature detection)
 		let registeredTimelineProvider: { provideTimeline: (uri: vscode.Uri) => Promise<{ items: unknown[] }> } | undefined;
 		(vscode.workspace as unknown as { registerTimelineProvider?: unknown }).registerTimelineProvider = vi.fn(
-			(_scheme: string, provider: { provideTimeline: (uri: vscode.Uri) => Promise<{ items: unknown[] }> }) => {
+			(_id: string, _label: string, _schemes: string[], provider: { provideTimeline: (uri: vscode.Uri) => Promise<{ items: unknown[] }> }) => {
 				registeredTimelineProvider = provider;
 				return { dispose: vi.fn() };
 			}
@@ -846,7 +911,14 @@ describe('CommitPro v2 Features & Native VS Code API Integrations', () => {
 		expect(tlResult.items.length).toBe(1);
 		expect((await registeredTimelineProvider!.provideTimeline(vscode.Uri.file('/outside/x.ts'))).items).toEqual([]);
 		tlDisp?.dispose();
-		delete (vscode.workspace as unknown as { registerTimelineProvider?: unknown }).registerTimelineProvider;
+		const workspace = vscode.workspace as unknown as { registerTimelineProvider?: unknown };
+		expect(workspace.registerTimelineProvider).toHaveBeenCalledWith(
+			'commitPro.shelfTimeline', 'CommitPro Shelf Snapshots', ['file'],
+			expect.objectContaining({ onDidChangeTimeline: expect.any(Function) })
+		);
+		workspace.registerTimelineProvider = () => { throw new Error('Unsupported Timeline API'); };
+		expect(registerOptionalShelfTimelineProvider(repoManager, shelfManager)).toBeUndefined();
+		delete workspace.registerTimelineProvider;
 		expect(registerOptionalShelfTimelineProvider(repoManager, shelfManager)).toBeUndefined();
 	});
 

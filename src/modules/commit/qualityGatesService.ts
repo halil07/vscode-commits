@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs/promises';
 import { GitCliService } from '../../core/gitCliService';
 import { CommitOptions, QualityGateResult, SecretFinding } from '../../core/types';
-import { extractAddedLinesFromDiff, scanContentForSecrets, scanLinesForSecrets, scanLinesForTodos } from './secretScanner';
+import { extractAddedLinesFromDiff, scanContentForSecrets, scanLinesForTodos } from './secretScanner';
 
 /**
  * FR-3.3: Pre-Commit AST, LSP, Diff-TODO & Offline Secret Quality Gates Engine.
@@ -16,7 +16,8 @@ export class QualityGatesService {
 	public async runPreCommitQualityGates(
 		repoRoot: string,
 		relativeFilePaths: string[],
-		options: CommitOptions
+		options: CommitOptions,
+		indexMode = false
 	): Promise<{ proceed: boolean; summary: QualityGateResult }> {
 		const errors: string[] = [];
 		const warnings: string[] = [];
@@ -36,8 +37,9 @@ export class QualityGatesService {
 			try {
 				await fs.access(fullPath);
 			} catch {
-				// Deleted file; skip AST/LSP checks
-				continue;
+				if (!indexMode) {
+					continue;
+				}
 			}
 
 			if (options.reformatCode) {
@@ -62,16 +64,27 @@ export class QualityGatesService {
 			if (options.checkTodo || checkSecrets) {
 				try {
 					let diffAddedLines: ReturnType<typeof extractAddedLinesFromDiff> | undefined;
-					if (todoDiffOnly && this.gitCli) {
-						const diffText = await this.gitCli.getFileDiff(repoRoot, relPath, false);
+					if (options.checkTodo && todoDiffOnly && this.gitCli) {
+						const diffText = await this.gitCli.getFileDiff(repoRoot, relPath, indexMode, !indexMode);
 						if (diffText.trim()) {
 							diffAddedLines = extractAddedLinesFromDiff(diffText);
 						}
 					}
 
-					const content = diffAddedLines && !checkSecrets
-						? ''
-						: await fs.readFile(fullPath, 'utf8');
+					let content = '';
+					if (checkSecrets || !diffAddedLines) {
+						if (indexMode && this.gitCli) {
+							const staged = await this.gitCli.execGit(repoRoot, ['show', ':' + relPath.replace(/\\/g, '/')], {
+								omitOutput: true, allowNonZeroExit: true
+							});
+							if (staged.exitCode !== 0) {
+								continue;
+							}
+							content = staged.stdout;
+						} else {
+							content = await fs.readFile(fullPath, 'utf8');
+						}
+					}
 
 					if (options.checkTodo) {
 						if (diffAddedLines) {
@@ -83,9 +96,7 @@ export class QualityGatesService {
 					}
 
 					if (checkSecrets) {
-						const found = diffAddedLines
-							? scanLinesForSecrets(relPath, diffAddedLines)
-							: scanContentForSecrets(relPath, content);
+						const found = scanContentForSecrets(relPath, content);
 						secretFindings.push(...found);
 					}
 				} catch {

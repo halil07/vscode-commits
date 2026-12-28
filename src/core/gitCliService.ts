@@ -771,11 +771,13 @@ export class GitCliService implements vscode.Disposable {
 		return exitCode === 0 ? this.parseNameStatusZ(stdout) : [];
 	}
 
-	public async getFileDiff(repoRoot: string, relativePath: string, cached = false): Promise<string> {
+	public async getFileDiff(repoRoot: string, relativePath: string, cached = false, againstHead = false): Promise<string> {
 		const normalized = relativePath.replace(/\\/g, '/');
 		const args = ['diff', '--no-color', '--no-ext-diff', '-U0'];
 		if (cached) {
 			args.push('--cached');
+		} else if (againstHead) {
+			args.push('HEAD');
 		}
 		args.push('--', normalized);
 		const { stdout, exitCode } = await this.execGit(repoRoot, args, {

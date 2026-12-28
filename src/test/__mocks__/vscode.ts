@@ -353,6 +353,7 @@ export const LanguageModelChatMessage = { User: (text: string) => ({ text }) };
 
 export const workspace = {
 	isTrusted: true,
+	onDidGrantWorkspaceTrust: new EventEmitter<void>().event,
 	workspaceFolders: [
 		{
 			uri: Uri.file('/workspace/repo'),

@@ -2,7 +2,7 @@
   "name": "commit-pro",
   "displayName": "Advanced Git Commits Panel",
   "description": "Explore Git commands, draft commit messages with an optional VS Code language model, review history, resolve conflicts and manage worktrees.",
-  "version": "1.1.0",
+  "version": "1.0.6",
   "publisher": "HalilCeyhan",
   "license": "MIT",
   "engines": {
@@ -15,7 +15,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "History inspection works in Restricted Mode; running Git commands and background auto-fetch require a trusted workspace.",
+      "description": "Running commands from the Git command browser, AI drafts, AI conflict explanations and background auto-fetch require a trusted workspace.",
       "restrictedConfigurations": [
         "commitPro.directoryMappings",
         "commitPro.autoFetchIntervalMinutes"

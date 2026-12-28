@@ -62,7 +62,7 @@ export class CommitWorkflowService {
 		}
 
 		const gateCheck = await this.qualityGates.runPreCommitQualityGates(repoRoot, filesToCommit,
-			indexMode ? { ...options, reformatCode: false, optimizeImports: false } : options);
+			indexMode ? { ...options, reformatCode: false, optimizeImports: false } : options, indexMode);
 		if (!gateCheck.proceed) {
 			return false;
 		}

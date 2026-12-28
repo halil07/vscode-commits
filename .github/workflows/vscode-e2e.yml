@@ -1,7 +1,7 @@
 name: VS Code end-to-end
 on:
   push:
-    branches: ['codex/commitpro-cross-platform']
+    branches: ['master', 'codex/commitpro-cross-platform']
   pull_request:
   workflow_dispatch:
 permissions:

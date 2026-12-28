@@ -56,9 +56,37 @@ exports.run = async () => {
 			await command(view + '.focus');
 		}
 		log('Activated ' + vscode.version);
+		const fixtures = path.join(repo, '.vscode');
+		fs.mkdirSync(fixtures, { recursive: true });
+		const sample = vscode.Uri.file(path.join(fixtures, 'scanner.txt'));
+		fs.writeFileSync(sample.fsPath, '');
+		const sampleEditor = await vscode.window.showTextDocument(sample);
+		const hasSecret = () => vscode.languages.getDiagnostics(sample).some(d => d.code === 'commitPro.secret');
+		await sampleEditor.edit(edit => edit.insert(new vscode.Position(0, 0), 'ghp_' + 'x'.repeat(36)));
+		await until(hasSecret, 'secret diagnostic before save');
+		await sampleEditor.edit(edit => edit.delete(sampleEditor.document.lineAt(0).range));
+		await until(() => !hasSecret(), 'clear secret diagnostic');
+		await sampleEditor.document.save();
+		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+		log('Live secret diagnostics');
+		const todo = vscode.Uri.file(path.join(fixtures, 'git-rebase-todo'));
+		fs.writeFileSync(todo.fsPath, 'pick abc1234 Example commit\n');
+		await vscode.commands.executeCommand('vscode.openWith', todo, 'commitPro.rebaseTodoEditor');
+		const todoFrame = await frameFor('#rows select');
+		await todoFrame.locator('#rows select').first().selectOption('reword');
+		await until(() => vscode.workspace.textDocuments.some(doc =>
+			doc.uri.fsPath === todo.fsPath && doc.getText().startsWith('reword ')), 'rebase edit');
+		await todoFrame.locator('#saveBtn').click();
+		await until(() => fs.readFileSync(todo.fsPath, 'utf8').startsWith('reword '), 'save rebase todo');
+		await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+		log('Visual rebase todo editor');
 		const activeGroup = () => vscode.window.tabGroups.activeTabGroup;
 		await command('focusLogWindow');
 		const initialLog = await frameFor('#fSearch');
+		await initialLog.locator('#tabReflog').click();
+		await initialLog.locator('.reflog-row').filter({ hasText: 'Initial' }).first().waitFor();
+		await initialLog.locator('#tabLog').click();
+		log('Reflog and history tabs');
 		await initialLog.locator('.commit-row').filter({ hasText: 'Initial' }).first().click({ button: 'right' });
 		await initialLog.locator('[data-act="showChanges"]').click();
 		await until(() => activeGroup().activeTab?.label.includes('Initial'), 'initial commit changes');
@@ -511,6 +539,13 @@ exports.run = async () => {
 		assert.equal(git('branch', '--show-current'), 'shared-test');
 		assert.equal(git('-C', nested, 'branch', '--show-current'), 'shared-test');
 		log('Synchronized two repositories');
+		await command('focusCommitWindow');
+		const multi = await frameFor('#repoSelect');
+		await multi.locator('#repoSelect').waitFor();
+		const otherRoot = await multi.locator('#repoSelect option:not(:checked)').first().getAttribute('value');
+		await multi.locator('#repoSelect').selectOption(otherRoot);
+		await until(async () => (await multi.locator('#repoLabel').getAttribute('title')) === otherRoot, 'switch repository');
+		log('Commit panel repository switch');
 		const all = vscode.extensions.getExtension('HalilCeyhan.commit-pro').packageJSON.contributes.commands;
 		assert.deepEqual(
 			all.filter((c) => !invoked.has(c.command)),

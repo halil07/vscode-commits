@@ -287,6 +287,7 @@ export class RebaseTodoCustomEditorProvider implements vscode.CustomTextEditorPr
 export class SecretDiagnosticsController implements vscode.CodeActionProvider, vscode.Disposable {
 	public static readonly DIAGNOSTIC_CODE = 'commitPro.secret';
 	private readonly collection: vscode.DiagnosticCollection;
+	private readonly pending = new Map<string, NodeJS.Timeout>();
 	private readonly disposables: vscode.Disposable[] = [];
 
 	constructor(private readonly repoManager: RepositoryManager) {
@@ -295,11 +296,34 @@ export class SecretDiagnosticsController implements vscode.CodeActionProvider, v
 			this.collection,
 			vscode.workspace.onDidOpenTextDocument(doc => this.scanDocument(doc)),
 			vscode.workspace.onDidSaveTextDocument(doc => this.scanDocument(doc)),
-			vscode.workspace.onDidCloseTextDocument(doc => this.collection.delete(doc.uri))
+			vscode.workspace.onDidChangeTextDocument(({ document, contentChanges }) => {
+				if (document.uri.scheme !== 'file' || !contentChanges.length) {
+					return;
+				}
+				const key = document.uri.toString();
+				clearTimeout(this.pending.get(key));
+				this.pending.set(key, setTimeout(() => this.scanDocument(document), 300));
+			}),
+			vscode.workspace.onDidCloseTextDocument(doc => {
+				const key = doc.uri.toString();
+				clearTimeout(this.pending.get(key));
+				this.pending.delete(key);
+				this.collection.delete(doc.uri);
+			}),
+			vscode.workspace.onDidChangeConfiguration(e => {
+				if (e.affectsConfiguration('commitPro.qualityGates.checkSecrets')) {
+					for (const doc of vscode.workspace.textDocuments) {
+						this.scanDocument(doc);
+					}
+				}
+			})
 		);
 	}
 
 	public scanDocument(doc: vscode.TextDocument): void {
+		const key = doc.uri.toString();
+		clearTimeout(this.pending.get(key));
+		this.pending.delete(key);
 		if (doc.uri.scheme !== 'file') {
 			return;
 		}
@@ -374,6 +398,10 @@ export class SecretDiagnosticsController implements vscode.CodeActionProvider, v
 	}
 
 	public dispose(): void {
+		for (const timer of this.pending.values()) {
+			clearTimeout(timer);
+		}
+		this.pending.clear();
 		for (const d of this.disposables) {
 			d.dispose();
 		}
@@ -516,7 +544,7 @@ export function registerCommitProLmTools(
 }
 
 /**
- * Runtime feature-detected TimelineProvider (VS Code 1.145+).
+ * Timeline is optional and is not exposed in our minimum VS Code typings.
  * Surfaces CommitPro Patch Shelf entries affecting the currently open file inside VS Code's native Timeline view.
  */
 export function registerOptionalShelfTimelineProvider(
@@ -525,11 +553,11 @@ export function registerOptionalShelfTimelineProvider(
 ): vscode.Disposable | undefined {
 	const workspaceWithTimeline = vscode.workspace as unknown as {
 		registerTimelineProvider?: (
-			scheme: string,
+			id: string,
+			label: string,
+			schemes: string[],
 			provider: {
-				readonly id: string;
-				readonly label: string;
-				readonly onDidChange: vscode.Event<unknown>;
+				readonly onDidChangeTimeline: vscode.Event<unknown>;
 				provideTimeline: (uri: vscode.Uri) => Promise<{ items: unknown[] }>;
 			}
 		) => vscode.Disposable;
@@ -538,11 +566,8 @@ export function registerOptionalShelfTimelineProvider(
 		return undefined;
 	}
 	const onDidChange = new vscode.EventEmitter<unknown>();
-	const sub = shelfManager.onDidChangeTreeData(() => onDidChange.fire(undefined));
-	const registration = workspaceWithTimeline.registerTimelineProvider('file', {
-		id: 'commitPro.shelfTimeline',
-		label: 'CommitPro Shelf Snapshots',
-		onDidChange: onDidChange.event,
+	const provider = {
+		onDidChangeTimeline: onDidChange.event,
 		provideTimeline: async (uri: vscode.Uri) => {
 			const repo = repoManager.getRepositoryForUri(uri);
 			if (!repo) {
@@ -567,7 +592,18 @@ export function registerOptionalShelfTimelineProvider(
 				}))
 			};
 		}
-	});
+	};
+	let registration: vscode.Disposable;
+	try {
+		registration = workspaceWithTimeline.registerTimelineProvider(
+			'commitPro.shelfTimeline', 'CommitPro Shelf Snapshots', ['file'], provider
+		);
+	} catch (error) {
+		onDidChange.dispose();
+		console.warn('CommitPro: Shelf Timeline unavailable', error);
+		return undefined;
+	}
+	const sub = shelfManager.onDidChangeTreeData(() => onDidChange.fire({ reset: true }));
 	return {
 		dispose: () => {
 			sub.dispose();

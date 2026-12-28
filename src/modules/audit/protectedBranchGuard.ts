@@ -10,6 +10,7 @@ import { RepositoryManager } from '../repository/repositoryManager';
 export class ProtectedBranchGuard implements vscode.Disposable {
 	private autoFetchTimer?: NodeJS.Timeout;
 	private readonly configSubscription: vscode.Disposable;
+	private readonly trustSubscription: vscode.Disposable;
 
 	constructor(
 		private readonly gitCli: GitCliService,
@@ -17,6 +18,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		private readonly scmProvider: CommitProScmProvider
 	) {
 		this.setupAutoFetchTimer();
+		this.trustSubscription = vscode.workspace.onDidGrantWorkspaceTrust(() => this.setupAutoFetchTimer());
 		this.configSubscription = vscode.workspace.onDidChangeConfiguration(e => {
 			if (e.affectsConfiguration('commitPro.autoFetchIntervalMinutes')) {
 				this.setupAutoFetchTimer();
@@ -130,7 +132,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		}
 
 		const remotes = await this.gitCli.getRemotes(repo.rootPath).catch(() => []);
-		let targetRemote = remotes[0]?.name ?? 'origin';
+		let targets = [remotes[0]?.name ?? 'origin'];
 		if (remotes.length > 1) {
 			const remotePick = await vscode.window.showQuickPick(
 				remotes.map(r => ({
@@ -138,20 +140,21 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 					description: r.pushUrl || r.fetchUrl,
 					remoteName: r.name
 				})),
-				{ placeHolder: `Select target remote for pushing '${repo.currentBranch}'` }
+				{ canPickMany: true, placeHolder: `Select one or more remotes for '${repo.currentBranch}'` }
 			);
-			if (!remotePick) {
+			if (!remotePick?.length) {
 				return;
 			}
-			targetRemote = remotePick.remoteName;
+			targets = remotePick.map(item => item.remoteName);
 		}
 
+		const targetRemote = targets.join(', ');
 		const isProtected = this.isBranchProtected(repo.currentBranch);
-		const outgoingRange = repo.upstreamBranch ? `${repo.upstreamBranch}..HEAD` : 'HEAD';
-		const outgoingCommits = await this.gitCli.getCommitLog(repo.rootPath, {
-			branch: outgoingRange,
+		const upstream = targets.length === 1 && repo.upstreamBranch === `${targetRemote}/${repo.currentBranch}`;
+		const outgoingCommits = upstream ? await this.gitCli.getCommitLog(repo.rootPath, {
+			branch: `${repo.upstreamBranch}..${upToCommitSha || 'HEAD'}`,
 			maxCount: 15
-		});
+		}) : [];
 
 		const previewSummary =
 			outgoingCommits.length > 0
@@ -165,7 +168,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 			detail?: string;
 		}[] = [
 			{
-				label: `$(cloud-upload) Push (${repo.currentBranch} → ${targetRemote}/${repo.currentBranch})`,
+				label: `$(cloud-upload) Push (${repo.currentBranch} → ${targetRemote})`,
 				id: 'push',
 				description: previewSummary,
 				detail: upToCommitSha ? `Push all commits up to ${upToCommitSha.slice(0, 7)}` : undefined
@@ -210,15 +213,25 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 			return;
 		}
 
-		await this.gitCli.push(repo.rootPath, {
-			remote: targetRemote,
-			branch: repo.currentBranch,
-			upToCommitSha,
-			forceWithLease: choice.id === 'forceWithLease',
-			pushTags: choice.id === 'pushAllTags' ? 'all' : choice.id === 'pushFollowTags' ? 'follow' : 'none',
-			setUpstream: !repo.upstreamBranch
-		});
-
+		const completed: string[] = [];
+		for (const remote of targets) {
+			try {
+				await this.gitCli.push(repo.rootPath, {
+					remote,
+					branch: repo.currentBranch,
+					upToCommitSha,
+					forceWithLease: choice.id === 'forceWithLease',
+					pushTags: choice.id === 'pushAllTags' ? 'all' : choice.id === 'pushFollowTags' ? 'follow' : 'none',
+					setUpstream: !repo.upstreamBranch && targets.length === 1
+				});
+				completed.push(remote);
+			} catch (error) {
+				if (completed.length) {
+					await this.scmProvider.refreshRepository(repo.rootPath);
+				}
+				throw new Error(`Push stopped at ${remote}. Completed: ${completed.join(', ') || 'none'}. ${error}`, { cause: error });
+			}
+		}
 		await this.scmProvider.refreshRepository(repo.rootPath);
 		vscode.window.showInformationMessage(`Pushed '${repo.currentBranch}' to ${targetRemote}.`);
 	}
@@ -231,7 +244,7 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 		const minutes = vscode.workspace
 			.getConfiguration('commitPro')
 			.get<number>('autoFetchIntervalMinutes', 20);
-		if (minutes <= 0) {
+		if (!vscode.workspace.isTrusted || minutes <= 0) {
 			return;
 		}
 
@@ -254,5 +267,6 @@ export class ProtectedBranchGuard implements vscode.Disposable {
 			this.autoFetchTimer = undefined;
 		}
 		this.configSubscription.dispose();
+		this.trustSubscription.dispose();
 	}
 }
