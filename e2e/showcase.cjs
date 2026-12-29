@@ -143,7 +143,7 @@ exports.run = async () => {
 		await commit.locator('input[data-file="README.md"]').uncheck();
 		await commit.locator('input[data-file="docs/shortcuts.md"]').uncheck();
 		await commit.locator('#commitMsg').fill('feat(search): keep suggestions inside the visible map\n\nFilter results by viewport before ranking nearby places.\nCover partial queries and empty results.');
-		await commit.getByText('Pre-commit checks', { exact: true }).click();
+		await commit.locator('#gateSecrets').waitFor();
 		await capture('commit');
 		await run('workbench.action.closeAllEditors');
 		// Discard only the generated edits in the disposable screenshot fixture.
