@@ -35,6 +35,33 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb xauth libasound2t64 libgtk-3-0t64 libnss3
       - run: pnpm run compile
+      - name: Keep VS Code quick picks open during macOS focus changes
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from 'node:fs';
+          import { downloadAndUnzipVSCode } from '@vscode/test-electron';
+          const exe = await downloadAndUnzipVSCode('stable');
+          appendFileSync(process.env.GITHUB_ENV, `VSCODE_EXE=${exe}\n`);
+          NODE
+
+          # The test runner creates its isolated profile just before launching VS Code.
+          cat > "$RUNNER_TEMP/start-vscode" <<'BASH'
+          #!/bin/bash
+          set -eu
+          for arg in "$@"; do
+            if [[ "$arg" == --user-data-dir=* ]]; then
+              settings="${arg#--user-data-dir=}/User/settings.json"
+              jq '."workbench.quickOpen.closeOnFocusLost" = false' "$settings" > "$settings.tmp"
+              mv "$settings.tmp" "$settings"
+              break
+            fi
+          done
+          exec "$VSCODE_EXE" "$@"
+          BASH
+          chmod +x "$RUNNER_TEMP/start-vscode"
+          echo "VSCODE_PATH=$RUNNER_TEMP/start-vscode" >> "$GITHUB_ENV"
       - id: desktop
         name: Run VS Code with an isolated profile
         shell: bash
