@@ -7,85 +7,11 @@
 			content="default-src 'none'; style-src 'nonce-__NONCE__'; script-src 'nonce-__NONCE__'"
 		/>
 		<style nonce="__NONCE__">
-			* {
-				box-sizing: border-box;
-			}
-			:root {
-				--line: var(--vscode-contrastBorder, var(--vscode-panel-border, GrayText));
-				--muted: var(--vscode-descriptionForeground);
-				--accent: var(--vscode-textLink-foreground);
-			}
-			body {
-				padding: 0;
-				margin: 0;
-				color: var(--vscode-foreground);
-				font: var(--vscode-font-size) var(--vscode-font-family);
-				height: 100vh;
-				display: flex;
-				flex-direction: column;
-			}
-			button,
-			input,
-			select {
-				font: inherit;
-				color: inherit;
-				border: 1px solid var(--vscode-contrastBorder, transparent);
-				border-radius: 4px;
-				padding: 6px 10px;
-				min-width: 0;
-			}
-			button {
-				background: var(--vscode-button-secondaryBackground);
-				color: var(--vscode-button-secondaryForeground);
-				cursor: pointer;
-			}
-			button:hover {
-				background: var(--vscode-button-secondaryHoverBackground);
-			}
-			button:disabled {
-				opacity: 0.55;
-				cursor: default;
-			}
-			:focus-visible {
-				outline: 1px solid var(--vscode-focusBorder);
-				outline-offset: -1px;
-			}
-			header,
-			.tools,
-			.actions,
-			.heading {
-				display: flex;
-				gap: 8px;
-				align-items: center;
-			}
-			header {
-				padding: 14px 18px;
-				border-bottom: 1px solid var(--line);
-				flex-wrap: wrap;
-			}
-			h1,
-			h2,
-			p {
-				margin: 0;
-			}
-			h1 {
-				font-size: 15px;
-				font-weight: 600;
-			}
-			#version,
-			#counter,
-			#root,
-			.note,
-			.meta {
-				color: var(--muted);
-				font-size: 0.93em;
-			}
-			#root {
-				flex: 1 1 120px;
-				text-overflow: ellipsis;
-				white-space: nowrap;
-				overflow: hidden;
-			}
+			/* shared styles */
+			#root { flex: 1 1 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+			.tools, .actions, .heading { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+			.note, #counter { font-size: 12px; color: var(--muted); }
+			p, h2 { margin: 0; }
 			main {
 				display: grid;
 				grid-template-columns: minmax(270px, 36%) 1fr;
@@ -97,11 +23,10 @@
 				display: flex;
 				flex-direction: column;
 				min-height: 0;
-				background: var(--vscode-sideBar-background);
+				background: var(--bg);
 			}
 			.tools {
-				padding: 12px;
-				flex-wrap: wrap;
+				padding: var(--pad);
 			}
 			input,
 			select {
@@ -116,7 +41,7 @@
 			#list {
 				overflow: auto;
 				min-height: 0;
-				padding: 0 7px 10px;
+				padding: 0 14px 12px;
 			}
 			.entry {
 				display: block;
@@ -125,16 +50,19 @@
 				background: none;
 				color: inherit;
 				padding: 8px 9px;
-				margin: 1px 0;
+				margin: 3px 0;
+				border-color: var(--vscode-contrastBorder, transparent);
+				font-size: 13px;
 			}
 			.entry:hover {
 				background: var(--vscode-list-hoverBackground);
 			}
 			.entry[aria-pressed='true'] {
-				color: var(--vscode-list-activeSelectionForeground);
-				background: var(--vscode-list-activeSelectionBackground);
-				box-shadow: inset 3px 0 var(--vscode-focusBorder);
+				color: var(--fg);
+				background: var(--wash);
+				box-shadow: inset 3px 0 var(--accent);
 			}
+			.entry[aria-pressed='true'] b, #pin[aria-pressed='true'] { color: var(--accent); }
 			.entry span {
 				display: block;
 				white-space: nowrap;
@@ -152,17 +80,13 @@
 				font-family: var(--vscode-editor-font-family, monospace);
 			}
 			article {
-				padding: clamp(15px, 4vw, 44px);
+				padding: var(--pad);
 				overflow: auto;
 				min-width: 0;
 			}
-			#group {
-				color: var(--accent);
-				font-size: 0.88em;
-				font-weight: 600;
-				letter-spacing: 0.08em;
-				text-transform: uppercase;
-			}
+			.sheet { margin-top: 20px; padding: 18px; }
+			#args, #examples button, pre { background: var(--bg); }
+			#examples button:hover { background: var(--wash); }
 			.heading {
 				margin: 10px 0;
 				justify-content: space-between;
@@ -182,7 +106,7 @@
 			label {
 				display: block;
 				font-weight: 600;
-				margin: 26px 0 8px;
+				margin-bottom: 8px;
 			}
 			#args {
 				padding: 10px;
@@ -198,24 +122,19 @@
 				border-color: var(--line);
 				font-family: var(--vscode-editor-font-family, monospace);
 				padding: 4px 8px;
+				overflow-wrap: anywhere;
 			}
 			pre {
 				white-space: pre-wrap;
 				overflow-wrap: anywhere;
-				background: var(--vscode-textCodeBlock-background);
+				font-size: 14px;
 				padding: 14px;
 				border: 1px solid var(--line);
 				border-radius: 5px;
-				margin: 18px 0;
+				margin: 10px 0 18px;
 			}
-			#run {
-				color: var(--vscode-button-foreground);
-				background: var(--vscode-button-background);
-				font-weight: 600;
-			}
-			#run:hover {
-				background: var(--vscode-button-hoverBackground);
-			}
+			.actions button { min-height: 36px; font-size: 13px; }
+			.actions { justify-content: flex-end; }
 			.note,
 			#feedback {
 				margin-top: 10px;
@@ -236,7 +155,7 @@
 					border-right: 0;
 				}
 				.tools input {
-					width: 55%;
+					width: 46%;
 				}
 				header {
 					padding: 8px;
@@ -245,9 +164,9 @@
 		</style>
 	</head>
 	<body>
-		<header>
-			<h1>Git Commands</h1>
-			<span id="root"></span><span id="version"></span>
+		<header class="page-bar">
+			<h1 class="page-title"><!-- terminal --> Git commands</h1>
+			<span class="muted" id="root"></span><span class="pill" id="version"></span>
 		</header>
 		<main>
 			<aside>
@@ -256,7 +175,7 @@
 						type="search"
 						id="search"
 						aria-label="Search Git commands"
-						placeholder="Search by command or purpose"
+						placeholder="Search commands…"
 					/>
 					<select id="category" aria-label="Command group">
 						<option value="">All commands</option>
@@ -268,25 +187,31 @@
 				<div id="list" aria-label="Matching commands"></div>
 			</aside>
 			<article hidden>
-				<div id="group"></div>
+				<span class="pill" id="group"></span>
 				<div class="heading">
 					<h2><code id="title"></code></h2>
 					<button id="pin"></button>
 				</div>
 				<p id="description"></p>
-				<label for="args">Arguments</label>
-				<input id="args" autocomplete="off" spellcheck="false" placeholder="Options, revisions or paths" />
-				<div id="examples" aria-label="Example arguments"></div>
-				<p class="note">
-					Quote paths containing spaces. No shell expansion or pipes. Keep passwords and tokens out of
-					arguments.
-				</p>
-				<pre><code id="preview"></code></pre>
-				<div class="actions">
-					<button id="run">Review &amp; run…</button><button id="docs">Git reference ↗</button>
-				</div>
-				<p id="feedback" role="status"></p>
-				<p class="note" id="availability"></p>
+				<section class="sheet">
+					<label for="args">Arguments</label>
+					<input type="text" id="args" autocomplete="off" spellcheck="false" placeholder="Options, revisions or paths" />
+					<div id="examples" aria-label="Example arguments"></div>
+					<p class="note">
+						Quote paths containing spaces. No shell expansion or pipes. Keep passwords and tokens out of
+						arguments.
+					</p>
+				</section>
+				<section class="sheet">
+					<strong>Command preview</strong>
+					<pre><code id="preview"></code></pre>
+					<div class="actions">
+						<button id="docs">Git reference ↗</button>
+						<button class="primary" id="run"><!-- play --> Review &amp; run…</button>
+					</div>
+					<p id="feedback" role="status"></p>
+					<p class="note" id="availability"></p>
+				</section>
 			</article>
 		</main>
 		<script nonce="__NONCE__">

@@ -1,3 +1,4 @@
+import { icon, webviewStyles, rebaseStyles } from '../../webview';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { GitCliService } from '../../core/gitCliService';
@@ -199,20 +200,28 @@ export class RebaseTodoCustomEditorProvider implements vscode.CustomTextEditorPr
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>
-	body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); background: var(--vscode-editor-background); margin: 0; padding: 14px; font-size: 13px; }
-	.bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px; }
-	.row { display: grid; grid-template-columns: 110px 85px 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border); }
-	select, button { background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); border: 1px solid var(--vscode-panel-border); border-radius: 3px; padding: 4px 8px; cursor: pointer; }
-	button.primary { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; }
-	code { font-family: var(--vscode-editor-font-family, monospace); opacity: 0.85; }
+	${webviewStyles}
+	${rebaseStyles}
+	.row { display: grid; grid-template-columns: 110px minmax(85px, auto) 1fr auto; gap: 14px; align-items: center; padding: 12px 16px; }
+	.row + .row { border-top: 1px solid var(--line); }
+	.subject, code { overflow-wrap: anywhere; }
+	#rows:empty::before { content: "No rebase commands in this file."; display: block; padding: 24px; text-align: center; color: var(--muted); }
+	@media (max-width: 620px) {
+		.row { grid-template-columns: 92px 1fr auto; padding: 10px; gap: 8px; }
+		.subject { grid-row: 2; grid-column: 1/-1; }
+	}
 </style>
 </head>
 <body>
-	<div class="bar">
-		<strong>CommitLoom Visual Rebase Todo Editor</strong>
-		<button class="primary" id="saveBtn">Save (Ctrl/⌘+S)</button>
-	</div>
-	<div id="rows"></div>
+	<header class="page-bar">
+		<h1 class="page-title">${icon('rebase')} Rebase todo</h1>
+		<span class="pill" id="total"></span>
+		<span class="muted">Change an action or move a commit to reorder it.</span>
+	</header>
+	<main><div class="sheet" id="rows"></div></main>
+	<footer class="action-bar">
+		<button class="primary" id="saveBtn" title="Ctrl/⌘ + S">${icon('save')} Save</button>
+	</footer>
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
 		let allLines = [];
@@ -223,11 +232,14 @@ export class RebaseTodoCustomEditorProvider implements vscode.CustomTextEditorPr
 			container.replaceChildren();
 			const cmdIndices = [];
 			allLines.forEach((l, idx) => { if (l.kind === 'command') cmdIndices.push(idx); });
+			document.getElementById('total').textContent = cmdIndices.length + (cmdIndices.length === 1 ? ' commit' : ' commits');
 			cmdIndices.forEach((lineIdx, pos) => {
 				const item = allLines[lineIdx];
 				const row = document.createElement('div');
 				row.className = 'row';
+				row.dataset.operation = item.action;
 				const sel = document.createElement('select');
+				sel.setAttribute('aria-label', 'Action for ' + item.hash);
 				for (const act of actions) {
 					const opt = document.createElement('option');
 					opt.value = act;
@@ -242,9 +254,11 @@ export class RebaseTodoCustomEditorProvider implements vscode.CustomTextEditorPr
 				const sha = document.createElement('code');
 				sha.textContent = item.hash;
 				const subj = document.createElement('span');
+				subj.className = 'subject';
 				subj.textContent = item.subject || '';
 				const controls = document.createElement('div');
 				const up = document.createElement('button');
+				up.title = 'Move up';
 				up.textContent = '↑';
 				up.disabled = pos === 0;
 				up.onclick = () => {
@@ -253,6 +267,7 @@ export class RebaseTodoCustomEditorProvider implements vscode.CustomTextEditorPr
 					vscode.postMessage({ type: 'applyLines', lines: allLines });
 				};
 				const down = document.createElement('button');
+				down.title = 'Move down';
 				down.textContent = '↓';
 				down.disabled = pos === cmdIndices.length - 1;
 				down.onclick = () => {

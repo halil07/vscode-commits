@@ -1,3 +1,4 @@
+import { icon, webviewStyles } from '../../webview';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs/promises';
@@ -252,52 +253,14 @@ export class ThreeWayMergePanel {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>
-	body {
-		margin: 0;
-		padding: 0;
-		font-family: var(--vscode-font-family);
-		color: var(--vscode-foreground);
-		background: var(--vscode-editor-background);
-		display: flex;
-		flex-direction: column;
-		height: 100vh;
-		overflow: hidden;
-	}
-	.toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 8px 12px;
-		background: var(--vscode-editorWidget-background);
-		border-bottom: 1px solid var(--vscode-panel-border, #333);
-		gap: 8px;
-		flex-wrap: wrap;
-		max-height: 35vh;
-		overflow: auto;
-		flex-shrink: 0;
-	}
-	.toolbar-group {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		flex-wrap: wrap;
-	}
-	button {
-		background: var(--vscode-button-background);
-		color: var(--vscode-button-foreground);
-		border: none;
-		border-radius: 3px;
-		padding: 5px 10px;
-		cursor: pointer;
-		font-size: 12px;
-	}
-	button:hover { background: var(--vscode-button-hoverBackground); }
-	button.secondary {
-		background: var(--vscode-button-secondaryBackground);
-		color: var(--vscode-button-secondaryForeground);
-	}
-	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-	button:disabled { opacity: .55; cursor: default; }
+	${webviewStyles}
+	.toolbar { max-height: 36vh; overflow: auto; flex: none; }
+	#fileTitle { overflow-wrap: anywhere; font-weight: 500; }
+	#conflictCounter { margin-left: auto; }
+	.toolbar-group { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px var(--pad); border-bottom: 1px solid var(--line); }
+	#resetBaseBtn { margin-left: auto; }
+	#magicWandBtn { background: var(--wash); color: var(--accent); }
+	#magicWandBtn:hover { border-color: var(--accent); }
 	.workspace-shell {
 		display: flex;
 		flex: 1;
@@ -305,9 +268,9 @@ export class ThreeWayMergePanel {
 		overflow: hidden;
 	}
 	.conflicts-sidebar {
-		width: 205px;
+		width: clamp(150px, 16vw, 245px);
 		border-right: 1px solid var(--vscode-panel-border, #333);
-		background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+		background: var(--surface);
 		display: none;
 		flex-direction: column;
 		overflow-y: auto;
@@ -323,6 +286,10 @@ export class ThreeWayMergePanel {
 		border-bottom: 1px solid var(--vscode-panel-border, #333);
 	}
 	.conflict-file-item {
+		display: block;
+		width: 100%;
+		border: none;
+		text-align: left;
 		padding: 6px 10px;
 		font-size: 12px;
 		cursor: pointer;
@@ -335,6 +302,7 @@ export class ThreeWayMergePanel {
 	.conflict-file-item.active {
 		background: var(--vscode-list-activeSelectionBackground);
 		color: var(--vscode-list-activeSelectionForeground);
+		box-shadow: inset 3px 0 var(--accent);
 		font-weight: 600;
 	}
 	.merge-content {
@@ -345,6 +313,8 @@ export class ThreeWayMergePanel {
 		overflow: hidden;
 	}
 	.ai-explain-box {
+		max-height: 26vh;
+		overflow: auto;
 		display: none;
 		padding: 8px 12px;
 		background: var(--vscode-textCodeBlock-background, rgba(56, 139, 253, 0.12));
@@ -357,13 +327,13 @@ export class ThreeWayMergePanel {
 	.panes-header {
 		display: grid;
 		grid-template-columns: 1fr 1.25fr 1fr;
-		background: var(--vscode-sideBarSectionHeader-background, #252526);
+		background: var(--surface);
 		border-bottom: 1px solid var(--vscode-panel-border, #333);
 		font-size: 12px;
 		font-weight: 600;
 	}
-	.panes-header div {
-		padding: 6px 10px;
+	.panes-header label {
+		padding: 11px 12px;
 		border-right: 1px solid var(--vscode-panel-border, #333);
 	}
 	.main-split {
@@ -377,7 +347,7 @@ export class ThreeWayMergePanel {
 		border-right: 1px solid var(--vscode-panel-border, #333);
 		font-family: var(--vscode-editor-font-family, monospace);
 		font-size: 12.5px;
-		padding: 6px;
+		padding: 10px;
 	}
 	textarea#centerEditor {
 		width: 100%;
@@ -386,7 +356,7 @@ export class ThreeWayMergePanel {
 		background: var(--vscode-editor-background);
 		color: var(--vscode-editor-foreground);
 		border: none;
-		outline: none;
+		padding: 12px;
 		font-family: var(--vscode-editor-font-family, monospace);
 		font-size: 12.5px;
 		resize: none;
@@ -394,14 +364,15 @@ export class ThreeWayMergePanel {
 	}
 	.region-card {
 		border: 1px solid var(--vscode-panel-border, #444);
-		border-radius: 4px;
-		margin-bottom: 6px;
-		padding: 4px 6px;
+		border-radius: 8px;
+		margin-bottom: 9px;
+		padding: 10px;
+		overflow-wrap: anywhere;
 		white-space: pre-wrap;
 		line-height: 1.4;
 	}
 	.region-conflict {
-		border-color: #e5534b;
+		border-color: var(--vscode-editorWarning-foreground, #e5534b);
 		background: rgba(229, 83, 75, 0.12);
 	}
 	.region-delta {
@@ -416,6 +387,9 @@ export class ThreeWayMergePanel {
 		box-shadow: 0 0 0 2px var(--vscode-focusBorder, #388bfd);
 	}
 	.region-actions {
+		flex-wrap: wrap;
+		font-family: var(--vscode-font-family);
+		white-space: normal;
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
@@ -423,34 +397,44 @@ export class ThreeWayMergePanel {
 		font-size: 11px;
 		gap: 4px;
 	}
-	.mini-btn {
-		padding: 2px 6px;
-		font-size: 11px;
-	}
-	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
-	body[class*="high-contrast"] :is(button, select, input, textarea, .pane, .branch-tag) {
-		border: 1px solid var(--vscode-contrastBorder, currentColor);
-	}
-	@media (max-width: 760px) {
-		.conflicts-sidebar { width: 140px; }
+	.mini-btn { padding: 4px 7px; font-size: 12px; }
+	.mini-btn:not(.secondary) { color: var(--accent); background: var(--wash); }
+	.mini-btn:hover { border-color: var(--accent); }
+	.panes-header input { display: none; }
+	.panes-header span { font-weight: 400; color: var(--muted); margin-left: 6px; }
+	#centerPane { display: flex; padding: 0; }
+	#centerEditor:focus { outline-offset: -2px; }
+	@media (max-width: 880px) {
+		.workspace-shell { flex-direction: column; }
+		.conflicts-sidebar { width: 100%; max-height: 12vh; }
+		#conflictsList { display: flex; overflow: auto; }
+		.conflict-file-item { flex: none; width: auto; max-width: 75vw; }
+		.conflicts-sidebar-title, .panes-header span { display: none; }
+		.panes-header input { display: inline; accent-color: var(--accent); margin: 0 6px 0 0; }
+		.panes-header label { cursor: pointer; text-align: center; padding: 9px 2px; }
+		.panes-header label:has(:checked) { background: var(--wash); color: var(--accent); }
+		.main-split { grid-template-columns: 1fr; }
+		.merge-content:not(:has(#left:checked)) #leftPane,
+		.merge-content:not(:has(#center:checked)) #centerPane,
+		.merge-content:not(:has(#right:checked)) #rightPane { display: none; }
+		#resetBaseBtn { margin-left: 0; }
+		#conflictCounter { margin-left: 0; }
 	}
 </style>
 </head>
 <body>
 	<div class="toolbar">
+		<header class="page-bar">
+			<h1 class="page-title">${icon('merge')} Resolve conflicts</h1>
+			<strong id="fileTitle">${relPath}</strong>
+			<span class="pill" id="conflictCounter" role="status"></span>
+		</header>
 		<div class="toolbar-group">
-			<strong id="fileTitle">3-Pane Conflict Resolver: ${relPath}</strong>
-			<span id="conflictCounter" style="font-size:12px;opacity:0.85;"></span>
-		</div>
-		<div class="toolbar-group">
-			<button class="secondary" id="prevConflictBtn" title="Jump to previous unresolved conflict">▲ Prev</button>
-			<button class="secondary" id="nextConflictBtn" title="Jump to next unresolved conflict">▼ Next</button>
-			<button class="secondary" id="resetBaseBtn" title="Reset merge output to Base regions">↺ Reset Base</button>
-			<button id="magicWandBtn" title="Apply all non-conflicting changes from Left & Right onto Base">✨ Magic Wand (Apply Non-Conflicting)</button>
-			<button class="secondary" id="simpleResolveBtn" title="Auto-resolve whitespace-only conflicts">Resolve Simple Conflicts</button>
-			<button class="secondary" id="acceptYoursBtn">Accept All Yours</button>
-			<button class="secondary" id="acceptTheirsBtn">Accept All Theirs</button>
-			<button id="applyBtn">✔ Apply Changes & Mark Resolved</button>
+			<button id="prevConflictBtn" title="Previous unresolved conflict">↑ Previous</button>
+			<button id="nextConflictBtn" title="Next unresolved conflict">↓ Next</button>
+			<button id="magicWandBtn" title="Apply all non-conflicting changes from both sides">${icon('checks')} Apply non-conflicting changes</button>
+			<button id="simpleResolveBtn" title="Auto-resolve whitespace-only conflicts">Resolve whitespace</button>
+			<button id="resetBaseBtn" title="Reset merge output to base">${icon('refresh')} Reset base</button>
 		</div>
 	</div>
 
@@ -463,21 +447,26 @@ export class ThreeWayMergePanel {
 		<div class="merge-content">
 			<div class="ai-explain-box" id="aiExplainBox"></div>
 			<div class="panes-header">
-				<div>Left: Yours (Local / HEAD) — Read Only</div>
-				<div>Center: Result (Editable Merged Output from Base)</div>
-				<div>Right: Theirs (Incoming / MERGE_HEAD) — Read Only</div>
+				<label><input type="radio" name="pane" id="left">Yours<span>Local · Read only</span></label>
+				<label><input type="radio" name="pane" id="center" checked>Result<span>Editable</span></label>
+				<label><input type="radio" name="pane" id="right">Theirs<span>Incoming · Read only</span></label>
 			</div>
 
 			<div class="main-split">
 				<div class="pane" id="leftPane"></div>
-				<div class="pane" id="centerPane" style="padding:0;">
-					<textarea id="centerEditor" spellcheck="false"></textarea>
+				<div class="pane" id="centerPane">
+					<textarea id="centerEditor" aria-label="Merged result" spellcheck="false"></textarea>
 				</div>
 				<div class="pane" id="rightPane"></div>
 			</div>
 		</div>
 	</div>
 
+	<footer class="action-bar">
+		<button id="acceptYoursBtn">Accept all yours</button>
+		<button id="acceptTheirsBtn">Accept all theirs</button>
+		<button class="primary" id="applyBtn">${icon('check')} Apply &amp; mark resolved</button>
+	</footer>
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
 		const leftPane = document.getElementById('leftPane');
@@ -519,7 +508,8 @@ export class ThreeWayMergePanel {
 			const cards = Array.from(leftPane.querySelectorAll('.region-conflict'));
 			if (!cards.length) return;
 			cards.forEach(c => c.classList.remove('region-focused'));
-			conflictCursor = (conflictCursor + delta + cards.length) % cards.length;
+			document.getElementById('left').checked = true;
+			conflictCursor = conflictCursor < 0 ? (delta > 0 ? 0 : cards.length - 1) : (conflictCursor + delta + cards.length) % cards.length;
 			const target = cards[conflictCursor];
 			target.classList.add('region-focused');
 			target.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -560,7 +550,7 @@ export class ThreeWayMergePanel {
 			document.getElementById('sidebarTitle').textContent = 'Conflicted Files (' + files.length + ')';
 			listEl.replaceChildren();
 			for (const file of files) {
-				const item = document.createElement('div');
+				const item = document.createElement('button');
 				item.className = 'conflict-file-item' + (file === activePath ? ' active' : '');
 				item.textContent = file;
 				item.title = file;
@@ -593,8 +583,8 @@ export class ThreeWayMergePanel {
 						? '<button class="mini-btn secondary" data-explain="' + r.id + '" title="Explain this conflict with a VS Code Language Model">✦ Explain</button> '
 						: '';
 					bar.innerHTML = '<span>#' + r.id + ' (' + (r.type === 'conflict' ? 'Conflict' : 'Delta') + ')</span>' +
-						'<div>' + aiBtn + '<button class="mini-btn" data-id="' + r.id + '" data-side="yours">Accept Left &gt;&gt;</button> ' +
-						'<button class="mini-btn secondary" data-id="' + r.id + '" data-side="ignore">✕</button></div>';
+						'<div>' + aiBtn + '<button class="mini-btn" data-id="' + r.id + '" data-side="yours">Accept yours</button> ' +
+						'<button class="mini-btn secondary" data-id="' + r.id + '" data-side="ignore" title="Remove this region from the result">Remove both</button></div>';
 					leftCard.appendChild(bar);
 				}
 				const leftCode = document.createElement('div');
@@ -607,7 +597,7 @@ export class ThreeWayMergePanel {
 				if (r.changeSource !== 'unchanged') {
 					const bar = document.createElement('div');
 					bar.className = 'region-actions';
-					bar.innerHTML = '<div><button class="mini-btn" data-id="' + r.id + '" data-side="theirs">&lt;&lt; Accept Right</button> ' +
+					bar.innerHTML = '<div><button class="mini-btn" data-id="' + r.id + '" data-side="theirs">Accept theirs</button> ' +
 						'<button class="mini-btn secondary" data-id="' + r.id + '" data-side="both">Both</button></div>' +
 						'<span>#' + r.id + '</span>';
 					rightCard.appendChild(bar);
@@ -644,14 +634,13 @@ export class ThreeWayMergePanel {
 			apply.disabled = unresolvedConflicts > 0 || pendingNonConflicting > 0;
 			apply.title = apply.disabled ? 'Resolve pending changes or edit the result first' : '';
 			conflictCounter.textContent =
-				'Unresolved Conflicts: ' + unresolvedConflicts +
-				' | Non-Conflicting Deltas: ' + pendingNonConflicting;
+				unresolvedConflicts + ' unresolved · ' + pendingNonConflicting + ' non-conflicting changes pending';
 		}
 
 		window.addEventListener('message', event => {
 			const msg = event.data;
 			if (msg.type === 'state') {
-				document.getElementById('fileTitle').textContent = '3-Pane Conflict Resolver: ' + msg.relativePath;
+				document.getElementById('fileTitle').textContent = msg.relativePath;
 				renderSidebar(msg.conflictedFiles, msg.relativePath);
 				centerEditor.value = msg.mergedText;
 				renderRegions(msg.regions);

@@ -1,3 +1,5 @@
+import { icon } from '../../webview';
+import { commitToolStyles } from './commitToolPresentation';
 import { generateDraft } from './messageDraft';
 import * as vscode from 'vscode';
 import * as path from 'path';
@@ -349,262 +351,18 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
-<style>
-	* { box-sizing: border-box; }
-	body {
-		font-family: var(--vscode-font-family);
-		font-size: var(--vscode-font-size);
-		color: var(--vscode-foreground);
-		background: var(--vscode-editor-background);
-		padding: 0;
-		margin: 0;
-		display: flex;
-		flex-direction: column;
-		height: 100vh;
-	}
-	.header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		padding: 10px 16px;
-		gap: 6px;
-		margin: 0;
-		flex-wrap: wrap;
-		font-weight: 600;
-		border-bottom: 1px solid var(--vscode-panel-border);
-	}
-	#repoLabel { flex: 1 1 120px; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	#repoSelect { max-width: 230px; flex: 0 1 auto; }
-	.op-banner {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		flex-wrap: wrap;
-		padding: 8px 16px;
-		background: var(--vscode-inputValidation-warningBackground, rgba(229, 192, 123, 0.16));
-		border-bottom: 1px solid var(--vscode-inputValidation-warningBorder, #e5c07b);
-		font-size: 12px;
-	}
-	.op-banner strong { flex: 1; }
-	.op-banner button { padding: 4px 8px; font-size: 11px; }
-	.changelist-bar {
-		display: flex;
-		gap: 4px;
-		margin-bottom: 8px;
-	}
-	select, input[type="text"], textarea {
-		background: var(--vscode-input-background);
-		color: var(--vscode-input-foreground);
-		border: 1px solid var(--vscode-input-border, #444);
-		border-radius: 3px;
-		padding: 4px 6px;
-		font-family: inherit;
-		font-size: 12px;
-		min-width: 0;
-	}
-	select { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.files-box {
-		border: 1px solid var(--vscode-panel-border, #333);
-		border-radius: 4px;
-		flex: 1;
-		min-height: 100px;
-		overflow-y: auto;
-		padding: 8px;
-		margin-bottom: 8px;
-	}
-	.file-row {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 5px;
-		border-radius: 3px;
-		cursor: pointer;
-	}
-	.file-row:hover { background: var(--vscode-list-hoverBackground); }
-	.folder-row {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding: 4px 6px;
-		font-size: 12px;
-		font-weight: 600;
-		opacity: 0.85;
-		cursor: pointer;
-		user-select: none;
-	}
-	.folder-row:hover { background: var(--vscode-list-hoverBackground); border-radius: 3px; }
-	.file-name {
-		flex: 1;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		font-size: 13px;
-	}
-	button.file-name { background: transparent; color: inherit; text-align: left; padding: 4px; }
-	.file-name:hover { text-decoration: underline; }
-	.msg-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 6px;
-		flex-wrap: wrap;
-		min-height: 30px;
-		margin-bottom: 8px;
-		font-size: 11px;
-	}
-	.msg-header button { font-size: 12px; padding: 5px 8px; }
-	.conv-bar {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		margin-bottom: 8px;
-	}
-	.chip {
-		padding: 2px 7px;
-		font-size: 11px;
-		border-radius: 10px;
-		background: var(--vscode-badge-background, #2f333d);
-		color: var(--vscode-badge-foreground, inherit);
-		border: 1px solid var(--vscode-panel-border, #444);
-		cursor: pointer;
-	}
-	.chip:hover { filter: brightness(1.15); }
-	.history-dropdown {
-		border: 1px solid var(--vscode-panel-border);
-		border-radius: 4px;
-		background: var(--vscode-menu-background, var(--vscode-editor-background));
-		margin-bottom: 8px;
-		max-height: 140px;
-		overflow-y: auto;
-	}
-	.history-item {
-		padding: 5px 8px;
-		font-size: 12px;
-		cursor: pointer;
-		border-bottom: 1px solid var(--vscode-panel-border);
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	.history-item:last-child { border-bottom: none; }
-	.history-item:hover { background: var(--vscode-list-hoverBackground); }
-	textarea {
-		width: 100%;
-		height: clamp(150px, 31vh, 460px);
-		line-height: 1.6;
-		padding: 12px;
-		resize: vertical;
-		font-family: var(--vscode-editor-font-family, monospace);
-		font-size: 13px;
-		margin-bottom: 12px;
-	}
-	.section-title {
-		font-size: 11px;
-		font-weight: 600;
-		text-transform: uppercase;
-		opacity: 0.75;
-		margin: 6px 0 4px;
-	}
-	.options-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
-		gap: 10px;
-		font-size: 13px;
-		margin-bottom: 8px;
-	}
-	.options-grid label { display: flex; align-items: center; gap: 4px; cursor: pointer; }
-	.author-row { margin-bottom: 8px; }
-	.author-row input { width: 100%; }
-	.btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
-	.btn-row button { flex: 1 1 105px; min-height: 36px; font-size: 13px; padding-inline: 4px; }
-	button {
-		background: var(--vscode-button-background);
-		color: var(--vscode-button-foreground);
-		border: none;
-		border-radius: 3px;
-		padding: 6px 10px;
-		cursor: pointer;
-		font-size: 12px;
-		font-weight: 500;
-	}
-	button:hover { background: var(--vscode-button-hoverBackground); }
-	button.secondary {
-		background: var(--vscode-button-secondaryBackground);
-		color: var(--vscode-button-secondaryForeground);
-		border: 1px solid var(--vscode-button-border, var(--vscode-panel-border));
-	}
-	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-	.flex-1 { flex: 1; }
-	[hidden] { display: none !important; }
-	#selection, summary { font-weight: 600; cursor: pointer; }
-	#selection, summary, #feedback { display: block; padding: 6px 0; }
-	summary { display: list-item; padding: 10px 0; }
-	details { border-top: 1px solid var(--vscode-panel-border); padding: 3px 0; }
-	input[type=checkbox] { accent-color: var(--vscode-button-background); }
-	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
-	#feedback, .hint { color: var(--vscode-descriptionForeground); font-size: 0.94em; }
-	#feedback { min-height: 1.4em; }
-	button:disabled { opacity: .5; cursor: default; }
-	#charCount { color: var(--vscode-descriptionForeground); }
-	#charCount.long { color: var(--vscode-editorWarning-foreground); }
-	#suggestion {
-		background: var(--vscode-textCodeBlock-background);
-		padding: 8px;
-		margin-bottom: 8px;
-		border-left: 2px solid var(--vscode-focusBorder);
-		overflow-wrap: anywhere;
-	}
-	#suggestion p { margin: 0 0 8px; white-space: pre-wrap; }
-	main { display: grid; grid-template-columns: minmax(240px, 2fr) minmax(340px, 3fr); flex: 1; min-height: 0; }
-	section { min-width: 0; padding: clamp(12px, 2vw, 28px); overflow: auto; }
-	.changes { display: flex; flex-direction: column; border-right: 1px solid var(--vscode-panel-border); }
-	.section-heading { display: flex; align-items: center; gap: 6px; min-height: 30px; margin-bottom: 12px; flex-wrap: wrap; }
-	h2 { margin: 0 auto 0 0; font-size: 15px; font-weight: 600; }
-	.file-ctx-menu {
-		position: fixed;
-		display: none;
-		z-index: 9999;
-		min-width: 175px;
-		background: var(--vscode-menu-background, #252526);
-		color: var(--vscode-menu-foreground, #ccc);
-		border: 1px solid var(--vscode-menu-border, #454545);
-		border-radius: 4px;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-		padding: 4px 0;
-	}
-	.file-ctx-item {
-		padding: 6px 12px;
-		font-size: 12px;
-		cursor: pointer;
-	}
-	.file-ctx-item:hover {
-		background: var(--vscode-menu-selectionBackground, #094771);
-		color: var(--vscode-menu-selectionForeground, #fff);
-	}
-	.file-ctx-sep { height: 1px; background: var(--vscode-menu-separatorBackground, #454545); margin: 4px 0; }
-	body[class*="high-contrast"] :is(button, textarea, input, select, .files-box) {
-		border: 1px solid var(--vscode-contrastBorder, currentColor);
-	}
-	@media (max-height: 320px) {
-		.header, .changelist-bar, .files-box { margin-bottom: 3px; }
-		textarea { min-height: 44px; scroll-margin-bottom: 42px; }
-		.btn-row { position: sticky; bottom: 0; padding: 4px 0; background: var(--vscode-editor-background); }
-	}
-	@media (max-width: 659px) {
-		main { display: block; flex: none; }
-		.changes { border: 0; }
-		.files-box { flex: auto; min-height: 0; max-height: 32vh; }
-		textarea { height: 145px; }
-	}
-</style>
+<style>${commitToolStyles}</style>
 </head>
 <body>
 	<div class="header">
-		<span id="repoLabel">Commit Tool Window</span>
+		<div class="identity">
+			${icon('repo')}<span id="repoLabel">Commit Tool Window</span>
+			<span class="branch" id="branchBadge" hidden>${icon('branch')}<span id="branch"></span></span>
+		</div>
 		<select id="repoSelect" title="Switch Active Repository" hidden></select>
-		<button class="secondary" id="history">Commits</button>
-		<button class="secondary" id="commands">Git commands</button>
-		<button class="secondary" id="refreshBtn" title="Refresh Status">↻</button>
+		<button class="secondary" id="history">${icon('commits')} Commits</button>
+		<button class="secondary" id="commands">${icon('terminal')} Git commands</button>
+		<button class="secondary" id="refreshBtn" aria-label="Refresh status" title="Refresh status">${icon('refresh')}</button>
 	</div>
 
 	<div class="op-banner" id="opBanner" hidden role="alert">
@@ -618,29 +376,43 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 	<main>
 	<section class="changes">
 		<div class="section-heading">
-			<h2>Changes</h2>
+			<h2>${icon('files')} Changes</h2>
 			<button class="secondary" id="viewToggle" title="Toggle Flat or Tree file layout">Flat</button>
 			<button class="secondary" id="mode" title="Switch between changelists and Git index">Changelist ⇄</button>
 		</div>
 	<div class="changelist-bar">
 		<select id="changelistSelect" title="Active Changelist"></select>
-		<button class="secondary" id="newListBtn" title="New Changelist">+ List</button>
+		<button class="secondary" id="newListBtn" title="New Changelist">+ New list</button>
 	</div>
 
 	<label id="selection"><input type="checkbox" id="allFiles"> <span id="count"></span></label>
 	<div class="files-box" id="filesContainer"></div>
 
-	<p class="hint">Select a file name to open its diff, or right-click for quick Git actions.</p>
+	<div class="empty" id="emptyList" hidden>
+		${icon('empty')}
+		<strong id="emptyTitle"></strong>
+		<span class="hint" id="emptyHint"></span>
+	</div>
+	<p class="hint" id="fileHint" hidden>Select a file name to open its diff, or right-click for quick Git actions.</p>
 	</section>
 	<section class="compose">
-	<div class="msg-header">
-		<h2>Commit message</h2>
-		<span id="charCount">0 / 72</span>
+	<div class="form">
+	<div class="section-heading">
+		<h2>${icon('edit')} Commit message</h2>
+		<div class="tools">
 		<button class="secondary" id="historyMsgBtn" title="Pick from recent commit messages">History ▾</button>
 		<button class="secondary" id="templateBtn" title="Load Git commit.template or Changelist comment">Template</button>
 		<button class="secondary" id="lastMsgBtn" title="Use last commit message">Last message</button>
 		<button class="secondary" id="draftBtn" disabled title="Draft with a VS Code language model or local summary">✦ Draft</button>
 	</div>
+	</div>
+	<div class="history-dropdown" id="historyDropdown" hidden></div>
+	<div id="suggestion" hidden role="status">
+		<p id="draftText"></p>
+		<button id="useDraft">Use message</button>
+		<button class="secondary" id="dismissDraft">Dismiss</button>
+	</div>
+	<div class="editor">
 	<div class="conv-bar" id="convBar" aria-label="Conventional commit prefixes">
 		<button type="button" class="chip" data-prefix="feat: ">feat</button>
 		<button type="button" class="chip" data-prefix="fix: ">fix</button>
@@ -649,15 +421,14 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 		<button type="button" class="chip" data-prefix="test: ">test</button>
 		<button type="button" class="chip" data-prefix="chore: ">chore</button>
 	</div>
-	<div class="history-dropdown" id="historyDropdown" hidden></div>
-	<div id="suggestion" hidden role="status">
-		<p id="draftText"></p>
-		<button id="useDraft">Use message</button>
-		<button class="secondary" id="dismissDraft">Dismiss</button>
+	<textarea title="Ctrl/⌘ + Enter to commit" id="commitMsg" aria-label="Commit message" placeholder="Describe your changes…"></textarea>
+	<div class="editor-footer">
+		<span><kbd id="shortcut">Ctrl + Enter</kbd> to commit</span>
+		<span id="charCount" title="Subject length">0 / 72</span>
 	</div>
-	<textarea title="Ctrl/⌘ + Enter to commit" id="commitMsg" aria-label="Commit message" placeholder="Commit message"></textarea>
+	</div>
 
-	<details><summary>Commit options</summary>
+	<details open><summary>${icon('options')} Commit options <span class="badge"></span></summary>
 	<div class="options-grid">
 		<label><input type="checkbox" id="optAmend"> Amend commit</label>
 		<label><input type="checkbox" id="optSignOff"> Sign-off (--signoff)</label>
@@ -665,11 +436,11 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 		<label><input type="checkbox" id="optHooks" checked> Run Git Hooks</label>
 	</div>
 	<div class="author-row">
-		<input type="text" id="optAuthor" placeholder="Author override: Name <email@domain.com> (optional)">
+		<input type="text" id="optAuthor" aria-label="Author override" placeholder="Author override: Name <email@domain.com> (optional)">
 	</div>
 
 	</details>
-	<details><summary>Pre-commit checks</summary>
+	<details open><summary>${icon('checks')} Pre-commit checks <span class="badge"></span></summary>
 	<p class="hint" id="indexHint" hidden>TODO and secret checks read staged content. Formatting and import edits are off to preserve your selection.</p>
 	<div class="options-grid">
 		<label><input type="checkbox" id="gateFormat"> Reformat code</label>
@@ -680,12 +451,14 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 	</div>
 
 	</details>
+	</div>
+	<footer>
 	<div id="feedback" role="status">Loading changes…</div>
 	<div class="btn-row">
-		<button class="flex-1" disabled id="commitBtn">Commit</button>
-		<button class="flex-1 secondary" disabled id="commitPushBtn">Commit &amp; Push…</button>
+		<button disabled id="commitBtn">Commit</button>
+		<button class="secondary" disabled id="commitPushBtn">${icon('push')} Commit &amp; Push…</button>
 	</div>
-
+	</footer>
 	</section>
 	</main>
 
@@ -713,6 +486,14 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 
 		const byId = id => document.getElementById(id);
 		const all = byId('allFiles');
+		if (/Mac/.test(navigator.platform)) byId('shortcut').textContent = '⌘ + Enter';
+		function updateCounts() {
+			for (const group of document.querySelectorAll('details')) {
+				const count = group.querySelectorAll('input[type=checkbox]:checked:enabled').length;
+				group.querySelector('.badge').textContent = count + ' enabled';
+			}
+		}
+		for (const group of document.querySelectorAll('details')) group.addEventListener('change', updateCounts);
 		const amend = byId('optAmend');
 		const savedState = vscode.getState() || {};
 		const drafts = new Map(savedState.drafts || []);
@@ -774,7 +555,7 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 				dd.append(empty);
 			} else {
 				for (const item of list) {
-					const el = document.createElement('div');
+					const el = document.createElement('button');
 					el.className = 'history-item';
 					el.textContent = item.split('\\n')[0];
 					el.title = item;
@@ -852,7 +633,12 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 
 		function update() {
 			byId('mode').disabled = busy;
-			const length = Array.from(commitMsg.value.split('\\n')[0]).length;
+			const prefix = commitMsg.value.match(/^([a-z]+)(?:\\([^()]*\\))?!?:/i)?.[1].toLowerCase();
+		for (const chip of byId('convBar').querySelectorAll('.chip')) {
+			chip.setAttribute('aria-pressed', String(prefix === chip.textContent));
+			chip.disabled = busy;
+		}
+		const length = Array.from(commitMsg.value.split('\\n')[0]).length;
 			charCount.textContent = length + ' / 72' + (length > 72 ? ' · Long subject' : '');
 			charCount.classList.toggle('long', length > 72);
 			const total = filesContainer.querySelectorAll('input[data-file]').length;
@@ -1009,7 +795,8 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 					}
 					const key = (tracked ? 't:' : 'u:') + dir;
 					const collapsed = collapsedFolders.has(key);
-					const folderEl = document.createElement('div');
+					const folderEl = document.createElement('button');
+					folderEl.setAttribute('aria-expanded', String(!collapsed));
 					folderEl.className = 'folder-row';
 					folderEl.textContent = (collapsed ? '▸ ' : '▾ ') + dir + ' (' + dirFiles.length + ')';
 					folderEl.onclick = () => {
@@ -1036,9 +823,11 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 				filesContainer.append(heading);
 				appendGroup(extra, false);
 			}
-			if (!files.length && !extra.length) {
-				filesContainer.textContent = index ? 'No staged files. Stage changes in Source Control.' : 'No changes in this list';
-			}
+			const empty = !files.length && !extra.length;
+			filesContainer.hidden = byId('selection').hidden = byId('fileHint').hidden = empty;
+			byId('emptyList').hidden = !empty;
+			byId('emptyTitle').textContent = index ? 'No staged files' : 'No changes in this list';
+			byId('emptyHint').textContent = index ? 'Stage changes in Source Control.' : 'Edit a file or switch changelists to see changes here.';
 			filesContainer.scrollTop = scroll;
 		}
 
@@ -1058,7 +847,9 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 					byId('gateSecrets').checked = msg.qualityGates?.checkSecrets !== false;
 				}
 				currentState = msg;
-				byId('repoLabel').textContent = msg.repoName + ' · ' + msg.branch;
+				byId('repoLabel').textContent = msg.repoName;
+				byId('branchBadge').hidden = !msg.branch;
+				byId('branch').textContent = byId('branch').title = msg.branch || '';
 				byId('repoLabel').title = msg.repoRoot;
 
 				const repos = msg.repositories || [];
@@ -1108,6 +899,7 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 				renderOperationBanner(msg.operationState);
 			} else if (msg.type === 'empty') {
 				currentState = null;
+				byId('branchBadge').hidden = byId('fileHint').hidden = byId('selection').hidden = byId('emptyList').hidden = true;
 				filesContainer.replaceChildren();
 				changelistSelect.parentElement.hidden = true;
 				byId('repoSelect').hidden = true;
@@ -1135,9 +927,11 @@ export class CommitToolViewProvider implements vscode.WebviewPanelSerializer, vs
 					}
 				}
 			}
+			updateCounts();
 			update();
 		});
 
+		updateCounts();
 		vscode.postMessage({ type: 'ready' });
 	</script>
 </body>

@@ -699,9 +699,16 @@ describe('CommitLoom v2 Features & Native VS Code API Integrations', () => {
 
 		expect(win.document.getElementById('opBanner')?.hidden).toBe(false);
 		expect(win.document.getElementById('repoSelect')?.hidden).toBe(false);
+		expect(win.document.getElementById('branch')?.textContent).toBe('feature/v2');
+		expect(win.document.getElementById('emptyList')?.hidden).toBe(true);
+		const options = win.document.querySelector('details .badge');
+		expect(options?.textContent).toBe('1 enabled');
+		win.document.getElementById('optSignOff')?.click();
+		expect(options?.textContent).toBe('2 enabled');
 		// Click conventional chip
 		(win.document.querySelector('#convBar .chip[data-prefix="fix: "]') as HTMLElement).click();
 		expect((win.document.getElementById('commitMsg') as HTMLTextAreaElement).value).toBe('fix: ');
+		expect(win.document.querySelector('.chip[aria-pressed="true"]')?.textContent).toBe('fix');
 		// Toggle to Tree view
 		(win.document.getElementById('viewToggle') as HTMLElement).click();
 		expect(win.document.querySelector('.folder-row')?.textContent).toContain('src/dir');

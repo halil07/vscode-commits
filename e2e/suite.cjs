@@ -283,6 +283,8 @@ exports.run = async () => {
 		assert.equal(await history.locator('#fSearch').inputValue(), 'Initial');
 		await history.locator('#resetFilterBtn').click();
 		await history.locator('#tabConsole').click();
+		assert.equal(await history.locator('#filters').isVisible(), false);
+		assert.equal(await history.locator('#tabConsole').getAttribute('aria-pressed'), 'true');
 		await history.locator('#consoleView').waitFor();
 		await history.locator('#tabLog').click();
 		await edit('one\ntwo\nthree\nlast\nextra\n');
@@ -532,7 +534,11 @@ exports.run = async () => {
 		await edit(fs.readFileSync(file, 'utf8') + 'signed\n');
 		await command('focusCommitWindow');
 		const signing = await frameFor('#commitMsg');
-		await signing.locator('summary').first().click();
+		const options = signing.locator('details').filter({ has: signing.locator('#optGpg') });
+		assert(await options.locator('#optGpg').isVisible());
+		await options.locator('summary').click();
+		assert(await options.locator('#optGpg').isHidden());
+		await options.locator('summary').click();
 		await signing.locator('#optGpg').check();
 		await signing.locator('#optSignOff').check();
 		await signing.locator('#optAuthor').fill('Example User <author@example.invalid>');
@@ -566,6 +572,8 @@ exports.run = async () => {
 		await command('interactiveRebase', git('rev-parse', 'HEAD'));
 		const rebase = await frameFor('#startBtn');
 		await rebase.locator('[data-subject]').first().fill('Reworded');
+		await vscode.commands.executeCommand('notifications.clearAll');
+		await page.locator('.notification-toast-container:visible').first().waitFor({ state: 'hidden' });
 		await rebase.locator('#startBtn').click();
 		await until(() => rebase.isDetached(), 'rebase');
 		assert.equal(git('log', '-1', '--format=%s'), 'Reworded');
@@ -582,11 +590,16 @@ exports.run = async () => {
 		const merge = await frameFor('#centerEditor');
 		await merge.locator('#magicWandBtn').click();
 		await merge.locator('#simpleResolveBtn').click();
+		if (await merge.locator('#right').isVisible()) {
+			await merge.locator('#right').check();
+		}
 		await merge.locator('[data-side="theirs"]').first().click();
 		await until(
 			async () => (await merge.locator('#centerEditor').inputValue()).includes('incoming'),
 			'resolve'
 		);
+		await vscode.commands.executeCommand('notifications.clearAll');
+		await page.locator('.notification-toast-container:visible').first().waitFor({ state: 'hidden' });
 		await merge.locator('#applyBtn').click();
 		await until(() => git('ls-files', '-u') === '', 'stage merge');
 		assert.equal(git('show', ':example.txt'), 'incoming');

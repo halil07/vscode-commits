@@ -1,3 +1,4 @@
+import { icon, webviewStyles } from '../../webview';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -81,7 +82,11 @@ export class GitCommandsPanel {
 				}
 			}
 		});
-		panel.webview.html = html.replaceAll('__NONCE__', randomBytes(18).toString('hex'));
+		panel.webview.html = html
+			.replaceAll('__NONCE__', randomBytes(18).toString('hex'))
+			.replace('/* shared styles */', webviewStyles)
+			.replace('<!-- terminal -->', icon('terminal'))
+			.replace('<!-- play -->', icon('play'));
 	}
 
 	private async run(root: string, name: string, input: string): Promise<string> {

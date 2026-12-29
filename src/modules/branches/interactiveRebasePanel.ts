@@ -1,3 +1,4 @@
+import { icon, webviewStyles, rebaseStyles } from '../../webview';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as os from 'os';
@@ -179,152 +180,71 @@ export class InteractiveRebasePanel {
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>
-	* { box-sizing: border-box; }
-	body {
-		font-family: var(--vscode-font-family);
-		color: var(--vscode-foreground);
-		background: var(--vscode-editor-background);
-		padding: 20px 24px;
-		margin: 0;
-	}
-	.header-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding-bottom: 12px;
-		border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.25));
-		margin-bottom: 16px;
-	}
-	.header-bar h2 {
-		margin: 0;
-		font-size: 16px;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-	.branch-tag {
-		font-size: 12px;
-		padding: 2px 8px;
-		border-radius: 4px;
-		background: rgba(56, 139, 253, 0.2);
-		color: var(--vscode-textLink-foreground);
-	}
-	table {
-		width: 100%;
-		border-collapse: collapse;
-		margin-bottom: 18px;
-		font-size: 12.5px;
-		border: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.22));
-		border-radius: 6px;
-		overflow: hidden;
-	}
-	th, td {
-		border-bottom: 1px solid var(--vscode-panel-border, rgba(128,128,128,0.16));
-		padding: 8px 10px;
-		text-align: left;
-	}
-	th {
-		background: var(--vscode-editorWidget-background, rgba(128,128,128,0.1));
-		font-size: 11px;
-		text-transform: uppercase;
-		letter-spacing: 0.4px;
-		opacity: 0.8;
-	}
-	tr:hover {
-		background: var(--vscode-list-hoverBackground);
-	}
-	select, input[type="text"] {
-		background: var(--vscode-input-background);
-		color: var(--vscode-input-foreground);
-		border: 1px solid var(--vscode-input-border, rgba(128,128,128,0.35));
-		border-radius: 4px;
-		padding: 4px 8px;
-		font-size: 12px;
-		outline: none;
-	}
-	select:focus, input[type="text"]:focus {
-		border-color: var(--vscode-focusBorder, #388bfd);
-	}
-	input[type="text"] { width: 100%; }
-	button {
-		background: var(--vscode-button-background);
-		color: var(--vscode-button-foreground);
-		border: none;
-		border-radius: 5px;
-		padding: 7px 14px;
-		cursor: pointer;
-		font-size: 12px;
-		font-weight: 600;
-	}
-	button:hover {
-		background: var(--vscode-button-hoverBackground);
-	}
-	button.secondary {
-		background: rgba(128, 128, 128, 0.16);
-		color: var(--vscode-foreground);
-		padding: 4px 8px;
-	}
-	button.secondary:hover {
-		background: rgba(128, 128, 128, 0.28);
-	}
-	.drop-row { opacity: 0.45; text-decoration: line-through; }
-	.squash-row td:nth-child(4) { padding-left: 26px; }
-	.footer-actions {
-		display: flex;
-		gap: 8px;
-		justify-content: flex-end;
-	}
-	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
-	.toolbar-group, .header-bar { flex-wrap: wrap; }
-	.toolbar { max-height: 35vh; overflow: auto; flex-shrink: 0; }
-	button.secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
-	body[class*="high-contrast"] :is(button, select, input, textarea, .pane, .branch-tag) {
-		border: 1px solid var(--vscode-contrastBorder, currentColor);
-	}
-	@media (max-width: 760px) {
+	${webviewStyles}
+	${rebaseStyles}
+	main { flex: 0 1 auto; }
+	table { width: 100%; border-spacing: 0; overflow: hidden; }
+	th, td { padding: 10px; text-align: left; border-bottom: 1px solid var(--line); }
+	th { color: var(--muted); font-size: 12px; font-weight: 600; }
+	td { background: var(--bg); }
+	tr:last-child td { border: none; }
+	tr:hover td { background: var(--vscode-list-hoverBackground); }
+	td:first-child { white-space: nowrap; }
+	.author { overflow-wrap: anywhere; }
+	select, input { width: 100%; }
+	input { background: transparent; border-color: var(--vscode-contrastBorder, transparent); }
+	input:hover, input:focus { border-color: var(--line); background: var(--surface); }
+	#validation { margin-right: auto; color: var(--vscode-errorForeground); }
+	@media (max-width: 880px) {
 		th:nth-child(n+5), td:nth-child(n+5) { display: none; }
-		th, td { padding: 5px; }
+	}
+	@media (max-width: 600px) {
+		thead { display: none; }
+		table, tbody { display: block; }
+		tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; padding: 6px; border-bottom: 1px solid var(--line); }
+		td { padding: 4px; border: none; background: transparent; }
+		td:nth-child(4) { grid-column: 1/-1; }
+		input { border-color: var(--line); }
 	}
 </style>
 </head>
 <body>
-	<div class="header-bar">
-		<h2>⇄ Interactively Rebase <span class="branch-tag">⎇ ${branchName}</span></h2>
-		<span style="font-size:12px;opacity:0.7;">Oldest commit at top • Newest commit at bottom</span>
-	</div>
-
-	<table>
-		<thead>
-			<tr>
-				<th style="width:85px;">Order</th>
-				<th style="width:130px;">Action</th>
-				<th style="width:90px;">SHA</th>
-				<th>Commit Message</th>
-				<th style="width:140px;">Author</th>
-				<th style="width:105px;">Date</th>
-			</tr>
-		</thead>
-		<tbody id="rebaseBody"></tbody>
-	</table>
-
-	<div id="validation" role="alert"></div>
-	<div class="footer-actions">
+	<header class="page-bar">
+		<h1 class="page-title">${icon('rebase')} Interactive rebase</h1>
+		<span class="pill">${icon('branch')} ${branchName}</span>
+		<span class="muted">${entries.length} ${entries.length === 1 ? 'commit' : 'commits'} · Oldest first</span>
+	</header>
+	<main>
+		<table class="sheet">
+			<thead>
+				<tr>
+					<th style="width:100px;">Order</th>
+					<th style="width:130px;">Action</th>
+					<th style="width:90px;">SHA</th>
+					<th>Commit message</th>
+					<th style="width:140px;">Author</th>
+					<th style="width:105px;">Date</th>
+				</tr>
+			</thead>
+			<tbody id="rebaseBody"></tbody>
+		</table>
+	</main>
+	<footer class="action-bar">
+		<div id="validation" role="alert"></div>
 		<button class="secondary" id="cancelBtn">Cancel</button>
-		<button id="startBtn">▶ Start Rebasing</button>
-	</div>
+		<button class="primary" id="startBtn">${icon('play')} Start rebase</button>
+	</footer>
 
 	<script nonce="${nonce}">
 		const vscode = acquireVsCodeApi();
 		let entries = ${initialJson};
 		const tbody = document.getElementById('rebaseBody');
 
-		function render() {
+		function render(focusIndex, control) {
 			tbody.innerHTML = '';
 			entries.forEach((e, idx) => {
 				const tr = document.createElement('tr');
-				if (e.action === 'drop') tr.className = 'drop-row';
-				else if (e.action === 'squash' || e.action === 'fixup') tr.className = 'squash-row';
-
+				tr.dataset.operation = e.action;
 				tr.innerHTML =
 					'<td><button class="secondary" data-up="' + idx + '" title="Move Up">↑</button> <button class="secondary" data-down="' + idx + '" title="Move Down">↓</button></td>' +
 					'<td><select data-action="' + idx + '">' +
@@ -333,14 +253,23 @@ export class InteractiveRebasePanel {
 						).join('') +
 					'</select></td>' +
 					'<td><code>' + e.shortHash + '</code></td>' +
-					'<td><input type="text" data-subject="' + idx + '" aria-label="Commit subject"></td>' +
+					'<td><input class="subject" type="text" data-subject="' + idx + '" aria-label="Commit subject"></td>' +
 					'<td class="author"></td>' +
 					'<td style="opacity:0.75;">' + e.dateIso + '</td>';
 
+				tr.querySelector('[data-up]').disabled = idx === 0;
+				tr.querySelector('[data-down]').disabled = idx === entries.length - 1;
+				tr.querySelector('select').setAttribute('aria-label', 'Action for ' + e.shortHash);
 				tr.querySelector('.author').textContent = e.author;
 				tr.querySelector('input').value = e.subject;
 				tbody.appendChild(tr);
 			});
+
+			if (control) {
+				const row = tbody.rows[focusIndex];
+				const target = row.querySelector('[data-' + control + ']');
+				(target.disabled ? row.querySelector('select') : target).focus();
+			}
 
 			tbody.querySelectorAll('button[data-up]').forEach(btn => {
 				btn.addEventListener('click', () => {
@@ -349,7 +278,7 @@ export class InteractiveRebasePanel {
 						const tmp = entries[i - 1];
 						entries[i - 1] = entries[i];
 						entries[i] = tmp;
-						render();
+						render(i - 1, 'up');
 					}
 				});
 			});
@@ -361,7 +290,7 @@ export class InteractiveRebasePanel {
 						const tmp = entries[i + 1];
 						entries[i + 1] = entries[i];
 						entries[i] = tmp;
-						render();
+						render(i + 1, 'down');
 					}
 				});
 			});
@@ -370,7 +299,7 @@ export class InteractiveRebasePanel {
 				sel.addEventListener('change', () => {
 					const i = Number(sel.getAttribute('data-action'));
 					entries[i].action = sel.value;
-					render();
+					render(i, 'action');
 				});
 			});
 
@@ -380,6 +309,7 @@ export class InteractiveRebasePanel {
 					entries[i].subject = inp.value;
 					if (entries[i].action === 'pick') {
 						entries[i].action = 'reword';
+						inp.closest('tr').dataset.operation = 'reword';
 						inp.closest('tr').querySelector('select').value = 'reword';
 					}
 				});

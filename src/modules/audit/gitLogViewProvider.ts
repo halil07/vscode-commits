@@ -1,3 +1,4 @@
+import { icon, webviewStyles } from '../../webview';
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { GitCliService } from '../../core/gitCliService';
@@ -789,212 +790,44 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">
 <style>
-	:root {
-		--row-height: 28px;
-		--border-subtle: var(--vscode-panel-border, rgba(128, 128, 128, 0.22));
-		--accent: var(--vscode-focusBorder, #388bfd);
+	${webviewStyles}
+	body { --row-height: 34px; --border-subtle: var(--line); overflow: hidden; user-select: none; }
+	.extra-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+	#moreActions { display: none; }
+	.top-toolbar { max-height: 40vh; overflow: auto; flex: none; }
+	.page-bar, .filters, .mode-tabs, .branch-pill, .search-box { display: flex; align-items: center; gap: 6px; }
+	.page-bar, .filters { padding: 11px 16px; flex-wrap: wrap; }
+	.mode-tabs { border-radius: 8px; padding: 3px; background: var(--bg); border: 1px solid var(--line); gap: 2px; }
+	.tab-btn, .regex-toggle { border-color: transparent; padding: 5px 9px; }
+	.tab-btn.active, .regex-toggle.active, [data-git=branches] { background: var(--wash); color: var(--accent); }
+	[data-git=branches] { max-width: min(260px, 100%); margin-right: auto; }
+	#repoInfo { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+	.filters { border-bottom: 1px solid var(--line); gap: 8px; }
+	.branch-pill, .search-box { border: 1px solid var(--line); border-radius: 6px; padding: 0 6px 0 10px; background: var(--surface); color: var(--muted); }
+	.branch-pill { max-width: 200px; }
+	.search-box { flex: 1 1 260px; min-width: 0; }
+	.branch-pill select, .search-box input { flex: 1; background: transparent; border: none; color: var(--fg); padding-inline: 2px; }
+	.branch-pill:focus-within, .search-box:focus-within { border-color: var(--vscode-focusBorder); }
+	.search-box input:focus, .branch-pill select:focus { outline: none; }
+	.regex-toggle { padding: 2px 6px; }
+	.filters > :not(.pill) { height: 33px; }
+	#fUser, #fPath { flex: 0 1 125px; }
+	#commitCountBadge { white-space: nowrap; }
+	@media (max-width: 990px) {
+		#moreActions { display: inline-flex; }
+		#moreActions[aria-expanded=false] + .extra-actions { display: none; }
+		.extra-actions { width: 100%; order: 1; }
 	}
-	* {
-		box-sizing: border-box;
-	}
-	body {
-		margin: 0;
-		padding: 0;
-		font-family: var(--vscode-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-		font-size: 12px;
-		color: var(--vscode-foreground);
-		background: var(--vscode-editor-background);
-		display: flex;
-		flex-direction: column;
-		height: 100vh;
-		overflow: hidden;
-		user-select: none;
-	}
+	@media (max-width: 740px) {
+		.page-bar, .filters { padding: 8px 12px; }
+		[data-git=branches] { flex: 1; }
+		.search-box { order: -1; flex-basis: 100%; }
+		#fFirstParentBtn { white-space: nowrap; }
 
-	/* Unified Top Toolbar */
-	.top-toolbar {
-		max-height: 38vh;
-		overflow: auto;
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		padding: 5px 10px;
-		background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background));
-		border-bottom: 1px solid var(--border-subtle);
-		flex-wrap: wrap;
+		.mode-tabs { width: 100%; }
+		.tab-btn { flex: 1; padding-inline: 4px; }
+		.filters > :is(#fUser, #fPath, .branch-pill, select) { flex: 1 1 120px; max-width: none; }
 	}
-	.mode-tabs {
-		display: inline-flex;
-		background: rgba(128, 128, 128, 0.12);
-		border-radius: 5px;
-		padding: 2px;
-		gap: 2px;
-	}
-	.tab-btn {
-		background: transparent;
-		color: var(--vscode-foreground);
-		border: none;
-		border-radius: 4px;
-		padding: 3px 10px;
-		cursor: pointer;
-		font-size: 11.5px;
-		font-weight: 600;
-		opacity: 0.78;
-		transition: all 0.12s ease;
-	}
-	.tab-btn:hover {
-		opacity: 1;
-	}
-	.tab-btn.active {
-		background: var(--vscode-button-background);
-		color: var(--vscode-button-foreground);
-		opacity: 1;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-	}
-	.toolbar-divider {
-		width: 1px;
-		height: 18px;
-		background: var(--border-subtle);
-		margin: 0 2px;
-	}
-
-	/* Branch Select Pill */
-	.branch-pill {
-		display: inline-flex;
-		align-items: center;
-		background: var(--vscode-dropdown-background, var(--vscode-input-background));
-		border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, rgba(128,128,128,0.35)));
-		border-radius: 5px;
-		padding: 0 4px 0 8px;
-		height: 25px;
-		gap: 5px;
-		transition: border-color 0.12s ease;
-	}
-	.branch-pill:focus-within {
-		border-color: var(--accent);
-	}
-	.branch-icon {
-		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
-		font-size: 12px;
-		font-weight: 700;
-	}
-	#fBranch {
-		background: transparent;
-		color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground));
-		border: none;
-		outline: none;
-		font-size: 11.5px;
-		font-weight: 600;
-		min-width: 175px;
-		max-width: 240px;
-		height: 23px;
-		cursor: pointer;
-	}
-	#fBranch option, #fBranch optgroup {
-		background: var(--vscode-dropdown-background, #252526);
-		color: var(--vscode-dropdown-foreground, #cccccc);
-	}
-
-	/* Search Input with Inline Regex Toggle */
-	.search-box {
-		display: inline-flex;
-		align-items: center;
-		background: var(--vscode-input-background);
-		border: 1px solid var(--vscode-input-border, rgba(128,128,128,0.35));
-		border-radius: 5px;
-		height: 25px;
-		padding: 0 3px 0 7px;
-		gap: 4px;
-	}
-	.search-box:focus-within {
-		border-color: var(--accent);
-	}
-	.search-box input {
-		background: transparent;
-		color: var(--vscode-input-foreground);
-		border: none;
-		outline: none;
-		font-size: 11.5px;
-		width: 145px;
-	}
-	.regex-toggle {
-		font-family: var(--vscode-editor-font-family, monospace);
-		font-size: 10.5px;
-		font-weight: 700;
-		padding: 1px 5px;
-		border-radius: 3px;
-		cursor: pointer;
-		background: transparent;
-		color: var(--vscode-foreground);
-		opacity: 0.6;
-		border: 1px solid transparent;
-	}
-	.regex-toggle:hover {
-		opacity: 0.9;
-		background: rgba(128, 128, 128, 0.15);
-	}
-	.regex-toggle.active {
-		opacity: 1;
-		background: rgba(56, 139, 253, 0.25);
-		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
-		border-color: rgba(56, 139, 253, 0.5);
-	}
-
-	/* Compact Filter Inputs */
-	.compact-input, .compact-select {
-		background: var(--vscode-input-background);
-		color: var(--vscode-input-foreground);
-		border: 1px solid var(--vscode-input-border, rgba(128,128,128,0.35));
-		border-radius: 5px;
-		height: 25px;
-		padding: 0 7px;
-		font-size: 11.5px;
-		outline: none;
-	}
-	.compact-input:focus, .compact-select:focus {
-		border-color: var(--accent);
-	}
-	.btn-icon {
-		background: rgba(128, 128, 128, 0.14);
-		color: var(--vscode-foreground);
-		border: 1px solid transparent;
-		border-radius: 5px;
-		height: 25px;
-		padding: 0 8px;
-		cursor: pointer;
-		font-size: 11.5px;
-		display: inline-flex;
-		align-items: center;
-		gap: 4px;
-		transition: background 0.12s ease;
-	}
-	.btn-icon:hover {
-		background: rgba(128, 128, 128, 0.25);
-	}
-	.btn-primary {
-		background: var(--vscode-button-background);
-		color: var(--vscode-button-foreground);
-	}
-	.btn-primary:hover {
-		background: var(--vscode-button-hoverBackground);
-	}
-
-	.toolbar-right {
-		flex-wrap: wrap;
-		margin-left: auto;
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-	.meta-pill {
-		font-size: 11px;
-		padding: 2px 8px;
-		border-radius: 10px;
-		background: rgba(128, 128, 128, 0.15);
-		opacity: 0.85;
-		font-weight: 600;
-	}
-
 	/* Main Resizable Split Layout */
 	.split-layout {
 		display: flex;
@@ -1024,7 +857,7 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		min-width: 260px;
 		max-width: 65vw;
 		overflow-y: auto;
-		background: var(--vscode-sideBar-background, var(--vscode-editor-background));
+		background: var(--bg);
 		display: flex;
 		flex-direction: column;
 	}
@@ -1034,22 +867,20 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		display: grid;
 		grid-template-columns: var(--graph-col-w, 85px) minmax(0,1fr) 125px 90px 76px;
 		align-items: center;
-		height: 25px;
+		height: 37px;
 		padding: 0 10px;
-		background: var(--vscode-editorWidget-background, rgba(128, 128, 128, 0.08));
-		border-bottom: 1px solid var(--border-subtle);
-		font-size: 10.5px;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.4px;
-		opacity: 0.72;
+		background: var(--surface);
+		border-bottom: 1px solid var(--line);
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--muted);
 		flex-shrink: 0;
 	}
 	.log-table-wrap {
 		flex: 1;
 		overflow-y: auto;
 		overflow-x: hidden;
-		outline: none;
+		outline-offset: -2px;
 	}
 	.commit-row {
 		display: grid;
@@ -1057,7 +888,6 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		align-items: center;
 		height: var(--row-height);
 		padding: 0 10px;
-		border-bottom: 1px solid rgba(128, 128, 128, 0.07);
 		cursor: pointer;
 		transition: background 0.06s ease;
 	}
@@ -1065,8 +895,8 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		background: var(--vscode-list-hoverBackground);
 	}
 	.commit-row.selected {
-		background: var(--vscode-list-activeSelectionBackground);
-		color: var(--vscode-list-activeSelectionForeground);
+		background: var(--wash);
+		box-shadow: inset 3px 0 var(--accent);
 	}
 	.commit-row.multi-selected {
 		box-shadow: inset 3px 0 0 var(--accent);
@@ -1091,7 +921,7 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		font-size: 12px;
+		font-size: 13px;
 	}
 	.commit-row.is-head .commit-subject-text {
 		font-weight: 600;
@@ -1173,106 +1003,22 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 	}
 
 	/* Right-Hand Details Inspector */
-	.inspector-empty {
-		padding: 28px 16px;
-		text-align: center;
-		opacity: 0.6;
-		line-height: 1.5;
-	}
-	.inspector-card {
-		padding: 10px 12px;
-		border-bottom: 1px solid var(--border-subtle);
-		background: rgba(128, 128, 128, 0.04);
-	}
-	.inspector-top {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		margin-bottom: 6px;
-	}
-	.sha-chip {
-		font-family: var(--vscode-editor-font-family, monospace);
-		font-size: 11px;
-		padding: 2px 7px;
-		border-radius: 4px;
-		background: rgba(56, 139, 253, 0.16);
-		color: var(--vscode-textLink-foreground, var(--vscode-foreground));
-		cursor: pointer;
-		border: 1px solid rgba(56, 139, 253, 0.35);
-	}
-	.sha-chip:hover {
-		background: rgba(56, 139, 253, 0.28);
-	}
-	.inspector-msg {
-		font-size: 12.5px;
-		font-weight: 600;
-		line-height: 1.4;
-		margin-bottom: 6px;
-		white-space: pre-wrap;
-		word-break: break-word;
-		user-select: text;
-	}
-	.inspector-meta {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 11px;
-		opacity: 0.78;
-	}
-	.inspector-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-		padding: 8px 12px;
-		border-bottom: 1px solid var(--border-subtle);
-	}
-	.act-pill {
-		background: rgba(128, 128, 128, 0.14);
-		color: var(--vscode-foreground);
-		border: 1px solid rgba(128, 128, 128, 0.2);
-		border-radius: 4px;
-		padding: 3px 8px;
-		font-size: 11px;
-		font-weight: 500;
-		cursor: pointer;
-		transition: all 0.1s ease;
-	}
-	.act-pill:hover {
-		background: var(--vscode-button-background);
-		color: var(--vscode-button-foreground);
-		border-color: transparent;
-	}
-
-	/* Changed Files Section */
-	.files-header {
-		padding: 7px 12px;
-		font-size: 11px;
-		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.4px;
-		opacity: 0.78;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		border-bottom: 1px solid rgba(128, 128, 128, 0.1);
-	}
-	.files-list {
-		flex: 1;
-		overflow-y: auto;
-		padding: 4px 6px;
-	}
-	.file-row {
-		display: flex;
-		align-items: center;
-		gap: 7px;
-		padding: 4px 6px;
-		border-radius: 4px;
-		cursor: pointer;
-		font-size: 11.5px;
-	}
-	.file-row:hover {
-		background: var(--vscode-list-hoverBackground);
-	}
+	.inspector-empty { padding: 36px 20px; text-align: center; color: var(--muted); }
+	.inspector-empty svg { width: 36px; height: 36px; color: var(--accent); display: block; margin: 0 auto 12px; }
+	.inspector-card { margin: 14px; padding: 14px; user-select: text; }
+	.inspector-top, .inspector-meta, .inspector-actions, .files-header { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+	.inspector-top, .files-header { justify-content: space-between; }
+	.sha-chip { font-family: var(--vscode-editor-font-family, monospace); color: var(--accent); padding: 3px 8px; background: var(--wash); }
+	.sha-chip:hover { border-color: var(--accent); }
+	.inspector-msg { font-size: 14px; font-weight: 600; margin: 14px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+	.inspector-meta { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+	.inspector-actions { padding: 0 14px 14px; border-bottom: 1px solid var(--line); }
+	.act-pill { padding: 5px 9px; }
+	.files-header { padding: 14px 16px 8px; font-size: 13px; font-weight: 600; }
+	.files-list { padding: 4px 10px; }
+	.file-row { display: flex; align-items: center; gap: 7px; padding: 7px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+	.file-row:hover { background: var(--vscode-list-hoverBackground); }
+	.file-name { overflow-wrap: anywhere; }
 	.status-badge {
 		width: 17px;
 		height: 17px;
@@ -1313,22 +1059,13 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 	}
 
 	/* Console View */
-	#consoleView {
-		display: none;
-		flex: 1;
-		overflow: auto;
-		padding: 8px 14px;
-		font-family: var(--vscode-editor-font-family, monospace);
-		font-size: 11.5px;
-	}
-	.cmd-entry {
-		padding: 5px 0;
-		border-bottom: 1px solid rgba(128, 128, 128, 0.12);
-		display: flex;
-		align-items: center;
-		gap: 8px;
-	}
-
+	#consoleView, #reflogView { display: none; overflow: auto; flex: 1; padding: var(--pad); }
+	.cmd-entry, .reflog-row { display: grid; gap: 12px; align-items: center; padding: 12px 14px; font-size: 12px; }
+	.cmd-entry { grid-template-columns: auto 1fr auto; font-family: var(--vscode-editor-font-family, monospace); user-select: text; }
+	.cmd-entry code { overflow-wrap: anywhere; }
+	.cmd-entry + .cmd-entry, .reflog-row + .reflog-row { border-top: 1px solid var(--line); }
+	.exit { color: var(--vscode-gitDecoration-addedResourceForeground, var(--fg)); }
+	.exit.failed { color: var(--vscode-errorForeground); }
 	/* Context Menus */
 	.context-menu {
 		position: fixed;
@@ -1446,13 +1183,27 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		.table-header > :nth-child(3), .author-cell, .subject-cell .badge { display: none; }
 	}
 	@media (max-width: 580px) {
-		.top-toolbar { max-height: 34vh; overflow: auto; }
+		.filters {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto auto;
+			gap: 6px;
+			grid-template-areas: "search search apply" "branch parent parent" "author date date" "path clear total";
+		}
+		.search-box { grid-area: search; }
+		.branch-pill { grid-area: branch; min-width: 0; }
+		#applyFilterBtn { grid-area: apply; }
+		#fFirstParentBtn { grid-area: parent; }
+		#fUser { grid-area: author; }
+		#fDate { grid-area: date; }
+		#fPath { grid-area: path; }
+		#resetFilterBtn { grid-area: clear; }
+		#commitCountBadge { grid-area: total; }
 		.split-layout { flex-direction: column; }
 		.details-pane { width: 100% !important; max-width: none; height: 45%; }
 		.resizer { display: none; }
 	}
-	:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-	body[class*="high-contrast"] :is(button,.badge,.commit-row.selected,.meta-pill) {
+	:focus-visible { outline-offset: -2px; }
+	body[class*="high-contrast"] :is(button,.badge,.commit-row.selected,.pill) {
 		border: 1px solid var(--vscode-contrastBorder, currentColor); opacity: 1;
 	}
 	.op-banner {
@@ -1478,6 +1229,9 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 	}
 	.compare-bar.visible { display: flex; }
 	.wip-row {
+		width: 100%;
+		border: 0;
+		border-radius: 0;
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -1493,23 +1247,16 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		text-align: center;
 		border-top: 1px solid var(--border-subtle);
 	}
-	#reflogView {
-		display: none;
-		flex: 1;
-		overflow: auto;
-		padding: 6px 12px;
-	}
-	.reflog-row {
-		display: grid;
-		grid-template-columns: 95px 110px minmax(0, 1fr) 90px auto;
-		gap: 8px;
-		align-items: center;
-		padding: 6px 8px;
-		border-bottom: 1px solid rgba(128, 128, 128, 0.12);
-		font-size: 11.5px;
-	}
+	.reflog-row { grid-template-columns: 100px minmax(90px, 140px) minmax(0, 1fr) 150px auto; }
+	.reflog-row .badge { justify-self: start; overflow-wrap: anywhere; }
 	.reflog-row:hover { background: var(--vscode-list-hoverBackground); }
-	.reflog-actions { display: flex; gap: 4px; }
+	.reflog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+	@media (max-width: 890px) {
+		.reflog-row { grid-template-columns: auto 1fr; gap: 8px; }
+		.reflog-row > :nth-child(n+3) { grid-column: 1/-1; }
+		.cmd-entry { grid-template-columns: 1fr auto; }
+		.cmd-entry code { grid-area: 2/1/3/-1; }
+	}
 	.issue-link {
 		color: var(--vscode-textLink-foreground, #58a6ff);
 		text-decoration: underline;
@@ -1519,56 +1266,58 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 </head>
 <body>
 	<div class="top-toolbar">
-		<div class="mode-tabs">
-			<button class="tab-btn active" id="tabLog">Commits</button>
-			<button class="tab-btn" id="tabReflog">Reflog</button>
-			<button class="tab-btn" id="tabConsole">Console</button>
-		</div>
+		<header class="page-bar">
+			<nav class="mode-tabs" aria-label="History views">
+				<button class="tab-btn active" aria-pressed="true" id="tabLog">${icon('commits')} Commits</button>
+				<button class="tab-btn" aria-pressed="false" id="tabReflog">${icon('history')} Reflog</button>
+				<button class="tab-btn" aria-pressed="false" id="tabConsole">${icon('terminal')} Console</button>
+			</nav>
+			<button data-git="branches" title="Switch branches">${icon('branch')} <span id="repoInfo">Repo</span></button>
+			<button id="moreActions" aria-expanded="false" aria-controls="gitTools">More ▾</button>
+			<div class="extra-actions" id="gitTools">
+				<button data-git="refresh" title="Refresh commits and branches">${icon('refresh')} Refresh</button>
+				<button data-git="fetch" title="Fetch all remotes">Fetch</button>
+				<button data-git="pull">${icon('pull')} Pull</button>
+				<button data-git="push">${icon('push')} Push</button>
+				<button data-git="commands">${icon('terminal')} Git commands</button>
+			</div>
+			<button class="primary" data-git="commit">${icon('edit')} New commit</button>
+		</header>
+		<div class="filters" id="filters">
+			<!-- Branch Selectbox -->
+			<div class="branch-pill" title="Select a branch to immediately list its commits">
+				${icon('branch')}
+				<select id="fBranch" aria-label="Branch">
+					<option value="ALL">All Branches (--all)</option>
+					<option value="HEAD">HEAD (Current Branch)</option>
+				</select>
+			</div>
 
-		<div class="toolbar-divider"></div>
+			<!-- Search + Mode + Inline Regex Toggle -->
+			<div class="search-box">
+				${icon('search')}
+				<input type="text" id="fSearch" aria-label="Search commits" placeholder="Filter message, hash, or diff...">
+				<button type="button" class="regex-toggle" id="fSearchModeBtn" title="Cycle Search Mode: Message / Diff Pickaxe (-S) / Diff Regex (-G)">Msg</button>
+				<button type="button" class="regex-toggle" id="fRegexBtn" aria-pressed="false" title="Toggle Regular Expression Search">.*</button>
+			</div>
 
-		<!-- Branch Selectbox -->
-		<div class="branch-pill" title="Select a branch to immediately list its commits">
-			<span class="branch-icon">⎇</span>
-			<select id="fBranch">
-				<option value="ALL">All Branches (--all)</option>
-				<option value="HEAD">HEAD (Current Branch)</option>
+			<button type="button" class="btn-icon" id="fFirstParentBtn" aria-pressed="false" title="Show first-parent commits only (--first-parent)">First parent</button>
+
+			<input type="text" class="compact-input" id="fUser" aria-label="Author" placeholder="Author...">
+
+			<select class="compact-select" id="fDate" aria-label="Date range">
+				<option value="all">Date: All</option>
+				<option value="today">Today</option>
+				<option value="7days">Last 7 Days</option>
+				<option value="30days">Last 30 Days</option>
 			</select>
-		</div>
 
-		<!-- Search + Mode + Inline Regex Toggle -->
-		<div class="search-box">
-			<span style="opacity:0.55;font-size:11px;">🔍</span>
-			<input type="text" id="fSearch" placeholder="Filter message, hash, or diff...">
-			<button type="button" class="regex-toggle" id="fSearchModeBtn" title="Cycle Search Mode: Message / Diff Pickaxe (-S) / Diff Regex (-G)">Msg</button>
-			<button type="button" class="regex-toggle" id="fRegexBtn" title="Toggle Regular Expression Search">.*</button>
-		</div>
+			<input type="text" class="compact-input" id="fPath" aria-label="Path or file" placeholder="Path / file...">
 
-		<button type="button" class="btn-icon" id="fFirstParentBtn" title="Show first-parent commits only (--first-parent)">1st</button>
+			<button class="btn-icon btn-primary" id="applyFilterBtn">Filter</button>
+			<button class="btn-icon" id="resetFilterBtn" title="Reset all filters">Clear</button>
 
-		<input type="text" class="compact-input" id="fUser" placeholder="Author..." style="width:100px;">
-
-		<select class="compact-select" id="fDate">
-			<option value="all">Date: All</option>
-			<option value="today">Today</option>
-			<option value="7days">Last 7 Days</option>
-			<option value="30days">Last 30 Days</option>
-		</select>
-
-		<input type="text" class="compact-input" id="fPath" placeholder="Path / file..." style="width:115px;">
-
-		<button class="btn-icon btn-primary" id="applyFilterBtn">Filter</button>
-		<button class="btn-icon" id="resetFilterBtn" title="Reset all filters">✕ Clear</button>
-
-		<div class="toolbar-right">
-			<span class="meta-pill" id="commitCountBadge">0 commits</span>
-			<button class="btn-icon" data-git="branches" title="Open Branches Switcher">⎇ <span id="repoInfo">Repo</span></button>
-			<button class="btn-icon btn-primary" data-git="commit">New commit</button>
-			<button class="btn-icon" data-git="commands">Git commands</button>
-			<button class="btn-icon" data-git="refresh" title="Refresh commits and branches">↻ Refresh</button>
-			<button class="btn-icon" data-git="fetch" title="Fetch All Remotes">⟳ Fetch</button>
-			<button class="btn-icon" data-git="pull" title="Update Project (Pull)">↓ Pull</button>
-			<button class="btn-icon" data-git="push" title="Push Commits">↑ Push</button>
+			<span class="pill" id="commitCountBadge">0 commits</span>
 		</div>
 	</div>
 
@@ -1595,7 +1344,7 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 			<div class="log-section" id="logSection">
 				<div class="table-header">
 					<div>Graph</div>
-					<div>Commit Message &amp; Refs</div>
+					<div>Commit message &amp; refs</div>
 					<div>Author</div>
 					<div>Date</div>
 					<div>SHA</div>
@@ -1606,13 +1355,13 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 			<div class="resizer" id="paneResizer"></div>
 
 			<div class="details-pane" id="detailsPane">
-				<div class="inspector-empty">Select or right-click a commit to inspect changed files &amp; run commit actions. Ctrl/⌘+Click 2 commits to compare.</div>
+				<div class="inspector-empty">${icon('commits')} Select or right-click a commit to inspect changed files &amp; run commit actions. Ctrl/⌘+Click 2 commits to compare.</div>
 			</div>
 		</div>
 	</div>
 
 	<div id="reflogView"></div>
-	<div id="consoleView"></div>
+	<div id="consoleView"><div class="inspector-empty">${icon('terminal')} No Git commands recorded yet.</div></div>
 
 	<!-- Commit Right-Click Context Menu -->
 	<div class="context-menu" id="commitContextMenu">
@@ -1679,6 +1428,10 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		let hasMoreCommits = false;
 		let uncommittedCount = 0;
 
+		const moreActions = document.getElementById('moreActions');
+		moreActions.onclick = () => {
+			moreActions.setAttribute('aria-expanded', String(moreActions.getAttribute('aria-expanded') !== 'true'));
+		};
 		const tabLog = document.getElementById('tabLog');
 		const tabReflog = document.getElementById('tabReflog');
 		const tabConsole = document.getElementById('tabConsole');
@@ -1705,6 +1458,10 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		}
 
 		function setActiveTab(tab) {
+			document.getElementById('filters').hidden = tab !== 'log';
+			for (const button of [tabLog, tabReflog, tabConsole]) {
+				button.setAttribute('aria-pressed', String(button.id.toLowerCase() === 'tab' + tab));
+			}
 			tabLog.classList.toggle('active', tab === 'log');
 			tabReflog.classList.toggle('active', tab === 'reflog');
 			tabConsole.classList.toggle('active', tab === 'console');
@@ -1794,12 +1551,14 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 		fRegexBtn.addEventListener('click', () => {
 			isRegexActive = !isRegexActive;
 			fRegexBtn.classList.toggle('active', isRegexActive);
+			fRegexBtn.setAttribute('aria-pressed', String(isRegexActive));
 			submitFilter();
 		});
 
 		fFirstParentBtn.addEventListener('click', () => {
 			firstParentActive = !firstParentActive;
 			fFirstParentBtn.classList.toggle('btn-primary', firstParentActive);
+			fFirstParentBtn.setAttribute('aria-pressed', String(firstParentActive));
 			submitFilter();
 		});
 
@@ -1833,9 +1592,11 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 			searchMode = 'message';
 			firstParentActive = false;
 			fRegexBtn.classList.remove('active');
+			fRegexBtn.setAttribute('aria-pressed', 'false');
 			fSearchModeBtn.textContent = 'Msg';
 			fSearchModeBtn.classList.remove('active');
 			fFirstParentBtn.classList.remove('btn-primary');
+			fFirstParentBtn.setAttribute('aria-pressed', 'false');
 			fBranch.value = 'ALL';
 			document.getElementById('fUser').value = '';
 			document.getElementById('fDate').value = 'all';
@@ -2068,9 +1829,10 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 			});
 		}
 
+		const rowHeight = parseInt(getComputedStyle(document.body).getPropertyValue('--row-height'), 10);
 		function renderSwimlaneSvg(g, svgWidth) {
-			const H = 28;
-			const MID = 14;
+			const H = rowHeight;
+			const MID = H / 2;
 			const xOf = l => 12 + l * 14;
 			const colOf = l => LANE_COLORS[l % LANE_COLORS.length];
 			let svg = '<svg width="' + svgWidth + '" height="' + H + '">';
@@ -2172,11 +1934,11 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 
 		function renderLog(commits) {
 			currentCommits = commits || [];
-			document.getElementById('commitCountBadge').textContent = currentCommits.length + ' commits';
+			document.getElementById('commitCountBadge').textContent = currentCommits.length + (currentCommits.length === 1 ? ' commit' : ' commits');
 			commitListEl.innerHTML = '';
 
 			if (uncommittedCount > 0 && !document.getElementById('fSearch').value.trim() && !document.getElementById('fPath').value.trim()) {
-				const wip = document.createElement('div');
+				const wip = document.createElement('button');
 				wip.className = 'wip-row';
 				wip.innerHTML = '<span style="color:#e5c07b;">●</span><strong>Uncommitted Changes (' + uncommittedCount + ' file' + (uncommittedCount === 1 ? '' : 's') + ')</strong><span style="margin-left:auto;opacity:0.7;">Open Commit Panel →</span>';
 				wip.addEventListener('click', () => vscode.postMessage({ type: 'toolbarGitAction', command: 'commit' }));
@@ -2279,10 +2041,10 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 
 		function renderReflog(entries) {
 			if (!entries || !entries.length) {
-				reflogView.innerHTML = '<div class="inspector-empty">No reflog entries available.</div>';
+				reflogView.innerHTML = '<div class="inspector-empty">${icon('history')} No reflog entries available.</div>';
 				return;
 			}
-			reflogView.innerHTML = entries.map(e =>
+			reflogView.innerHTML = '<div class="sheet">' + entries.map(e =>
 				'<div class="reflog-row">' +
 					'<code>' + escapeHtml(e.selector) + '</code>' +
 					'<span class="badge badge-local">' + escapeHtml(e.action) + '</span>' +
@@ -2290,11 +2052,11 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 					'<span style="opacity:0.7;">' + escapeHtml((e.dateIso || '').slice(0, 10)) + ' · ' + escapeHtml(e.shortHash) + '</span>' +
 					'<div class="reflog-actions">' +
 						'<button class="act-pill" data-reflog-act="reset" data-hash="' + escapeHtml(e.hash) + '">Reset…</button>' +
-						'<button class="act-pill" data-reflog-act="newBranchFromCommit" data-hash="' + escapeHtml(e.hash) + '">+Branch</button>' +
-						'<button class="act-pill" data-reflog-act="cherryPick" data-hash="' + escapeHtml(e.hash) + '">Pick</button>' +
+						'<button class="act-pill" data-reflog-act="newBranchFromCommit" data-hash="' + escapeHtml(e.hash) + '">New branch</button>' +
+						'<button class="act-pill" data-reflog-act="cherryPick" data-hash="' + escapeHtml(e.hash) + '">Cherry-pick</button>' +
 					'</div>' +
 				'</div>'
-			).join('');
+			).join('') + '</div>';
 
 			reflogView.querySelectorAll('button[data-reflog-act]').forEach(btn => {
 				btn.addEventListener('click', () => {
@@ -2317,9 +2079,9 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 				: '';
 
 			detailsPaneEl.innerHTML =
-				'<div class="inspector-card">' +
+				'<div class="inspector-card sheet">' +
 					'<div class="inspector-top">' +
-						'<span class="sha-chip" id="copyShaChip" title="Click to copy full commit SHA">📋 ' + escapeHtml(hash.slice(0, 10)) + '</span>' +
+						'<button class="sha-chip" id="copyShaChip" title="Click to copy full commit SHA">${icon('files')} ' + escapeHtml(hash.slice(0, 10)) + '</button>' +
 						'<span style="font-size:11px;opacity:0.65;">' + escapeHtml(dateStr) + '</span>' +
 					'</div>' +
 					'<div class="inspector-msg">' + formatMessageWithIssueLinks(msg.fullMessage || msg.subject, Boolean(msg.remoteBaseUrl)) + '</div>' +
@@ -2330,20 +2092,20 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 					'</div>' +
 				'</div>' +
 				'<div class="inspector-actions">' +
-					'<button class="act-pill" data-act="checkoutRevision" title="Checkout this commit">↱ Checkout</button>' +
-					'<button class="act-pill" data-act="newBranchFromCommit" title="Create branch from here">⎇ +Branch</button>' +
-					'<button class="act-pill" data-act="cherryPick" title="Cherry-pick this commit">🍒 Cherry-Pick</button>' +
-					'<button class="act-pill" data-act="fixupCommit" title="Create fixup! commit targeting this commit">🔧 Fixup</button>' +
-					'<button class="act-pill" data-act="interactiveRebase" title="Interactive Rebase from here">⇄ Rebase</button>' +
-					'<button class="act-pill" data-act="rewordCommit" title="Edit commit message">✎ Reword</button>' +
-					'<button class="act-pill" data-act="revert" title="Revert commit">↶ Revert</button>' +
-					'<button class="act-pill" data-act="reset" title="Reset current branch to here">↺ Reset…</button>' +
-					'<button class="act-pill" data-act="tag" title="Create tag at commit">🏷 +Tag</button>' +
+					'<button class="act-pill" data-act="checkoutRevision" title="Checkout this commit">Checkout</button>' +
+					'<button class="act-pill" data-act="newBranchFromCommit" title="Create branch from here">New branch</button>' +
+					'<button class="act-pill" data-act="cherryPick" title="Cherry-pick this commit">Cherry-pick</button>' +
+					'<button class="act-pill" data-act="fixupCommit" title="Create fixup! commit targeting this commit">Fixup</button>' +
+					'<button class="act-pill" data-act="interactiveRebase" title="Interactive Rebase from here">Rebase</button>' +
+					'<button class="act-pill" data-act="rewordCommit" title="Edit commit message">Reword</button>' +
+					'<button class="act-pill" data-act="revert" title="Revert commit">Revert</button>' +
+					'<button class="act-pill" data-act="reset" title="Reset current branch to here">Reset…</button>' +
+					'<button class="act-pill" data-act="tag" title="Create tag at commit">New tag</button>' +
 					remoteBtn +
 				'</div>' +
 				'<div class="files-header">' +
-					'<span>Changed Files (' + files.length + ')</span>' +
-					'<span style="font-size:10px;text-transform:none;font-weight:400;">Click for Diff • Right-click for options</span>' +
+					'<span>Changed files (' + files.length + ')</span>' +
+					'<span style="font-size:10px;text-transform:none;font-weight:400;">Click to diff · Right-click for options</span>' +
 				'</div>' +
 				'<div class="files-list" id="changedFilesList"></div>';
 
@@ -2441,9 +2203,11 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 					searchMode = msg.filter.searchMode || 'message';
 					firstParentActive = !!msg.filter.firstParent;
 					fRegexBtn.classList.toggle('active', isRegexActive);
+					fRegexBtn.setAttribute('aria-pressed', String(isRegexActive));
 					fSearchModeBtn.textContent = SEARCH_MODE_LABELS[searchMode] || 'Msg';
 					fSearchModeBtn.classList.toggle('active', searchMode !== 'message');
 					fFirstParentBtn.classList.toggle('btn-primary', firstParentActive);
+					fFirstParentBtn.setAttribute('aria-pressed', String(firstParentActive));
 				}
 				if (msg.filter && document.activeElement.id !== 'fPath') {
 					document.getElementById('fPath').value = msg.filter.pathFilter || '';
@@ -2459,13 +2223,17 @@ export class GitLogViewProvider implements vscode.WebviewPanelSerializer, vscode
 			} else if (msg.type === 'commitDetails' && msg.hash === selectedCommit) {
 				renderDetails(msg);
 			} else if (msg.type === 'consoleData') {
-				consoleView.innerHTML = (msg.commands || []).map(cmd =>
+				if (!msg.commands?.length) {
+					consoleView.innerHTML = '<div class="inspector-empty">${icon('terminal')} No Git commands recorded yet.</div>';
+					return;
+				}
+				consoleView.innerHTML = '<div class="sheet">' + msg.commands.map(cmd =>
 					'<div class="cmd-entry">' +
 						'<span style="opacity:0.55;">' + escapeHtml(cmd.timestampIso.slice(11, 19)) + '</span>' +
 						'<code style="color:var(--vscode-textLink-foreground);font-weight:600;">' + escapeHtml(cmd.command) + '</code>' +
-						'<span style="margin-left:auto;opacity:0.65;">' + cmd.durationMs + 'ms • exit ' + cmd.exitCode + '</span>' +
+						'<span class="exit' + (cmd.exitCode ? ' failed' : '') + '">' + cmd.durationMs + ' ms · exit ' + cmd.exitCode + '</span>' +
 					'</div>'
-				).join('');
+				).join('') + '</div>';
 			} else if (msg.type === 'toast') {
 				showToast(msg.message);
 			}
